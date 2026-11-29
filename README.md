@@ -1,514 +1,131 @@
-<div align="center">
+# ![T.R.U.S.T.](assets/trust-ai-engineering.png)
 
-# T.R.U.S.T.
+T.R.U.S.T. is a Python CLI for teams that review changes to AI components. Each component has a `trust.yaml` where its owner declares what the component may do and what evidence supports its safeguards. Run `trust check` in CI and a pull request can fail when those claims fall out of date, even if the test command still exits successfully.
 
-### Prove your AI controls in CI.
+[Quick start](#quick-start) · [Use in your own repository](#use-in-your-own-repository) · [What the gate checks](#what-the-gate-checks)
 
-**Traceability · Resilience · Utility · Scope · Testability**
+## A passing score can still fail the check
 
-**CI-enforced assurance for AI components.**
+The support-triage example has ten synthetic tickets. The baseline classifier gets six right. The candidate gets all ten right, including two that should go to manual review. The manifest sets a passing threshold of 90% for this fixture. The test runs both classifiers and checks their accuracy against the results committed with the dataset. [The ten tickets](evals/support-triage-v1.jsonl) · [The test](tests/test_examples.py#L491-L513)
 
-</div>
+The [component manifest](components/support-ticket-triage/trust.yaml) records the candidate’s accuracy as `1.0`. It names the test and points to `metrics.candidate.accuracy` in the [result file](case-studies/results/support-triage.json). Change just the manifest’s observed value to `0.95` in a spare checkout and run the verifier. It reports the mismatch in the `observed` field.
 
----
+> `declares 0.95, evidence contains 1.0`
 
-T.R.U.S.T. turns AI safety and governance claims into executable repository
-checks.
-
-Your pull request says:
-
-> High-risk agent actions require confirmation.
-
-T.R.U.S.T. checks that:
-
-```text
-✓ the confirmation implementation exists
-✓ tests exercise it
-✓ the evidence hash is current
-✓ the declared metric matches the test result
-✓ the exception has not expired
-```
-
-If the evidence stops matching the claim, the PR fails.
-
-**T.R.U.S.T. is policy-as-code for AI engineering evidence.** It gives each AI
-component a versioned contract, resolves the evidence behind every enforced
-control, runs the declared evaluation suite, and returns a CI decision.
-
-[Quick start](#quick-start) ·
-[What the gate checks](#what-the-gate-checks) ·
-[Existing repositories](#using-trust-in-an-existing-repository) ·
-[Why T.R.U.S.T.?](#why-trust) ·
-[Principles](#the-five-principles) ·
-[Assurance pipeline](#the-assurance-pipeline) ·
-[Manifest](#the-component-contract) ·
-[Evidence](#executable-evidence) ·
-[Examples](#reference-implementations) ·
-[Roadmap](ROADMAP.md)
+Both values clear the threshold. The check fails because the figure under review no longer matches the result its author cited. A passing run supports the claim for those ten tickets. Accuracy on live support traffic would take a separate evaluation.
 
 ## Quick start
 
-Run the complete reference gate locally in about two minutes:
+The CLI runs on Python 3.10 or later and uses the standard library. From a terminal, clone the repository and run its reference checks.
 
-```bash
+```sh
 git clone https://github.com/NicolasYusim/TRUST-AI-Engineering.git
 cd TRUST-AI-Engineering
 ./trust check
 ```
 
-The CLI has no third-party runtime dependency. Normative `.yaml` files use the
-JSON-compatible subset of YAML, and the reference CLI uses the Python standard
-library.
+The checkout contains eight component manifests. They share an evaluation command, so the reference check runs that command once and checks the named tests for all eight contracts. It also checks the model registry, canonical documentation and the committed coverage report. [Verified coverage](reports/coverage.md)
 
-A successful run reports:
+You can also verify the triage example on its own.
 
-```text
-OK: 8 manifests, evidence, 1 evaluation command(s), registry, docs, links, and coverage
+```sh
+./trust verify components/support-ticket-triage/trust.yaml
 ```
 
-For a more focused check:
+## What the gate checks
 
-```bash
-# Validate declarations and risk policy
-./trust lint
+`trust lint` checks the shape of each declaration and applies the risk policy. A component’s consequence tier matters, as does its authority. A classifier that suggests a support queue can leave the decision to a person. A router that writes to a ticket needs evidence that approval covers the proposed action and that retrying it will preserve the intended result. [Risk policy](policies/risk-tiers.yaml) · [Ticket router manifest](components/support-ticket-router/trust.yaml)
 
-# Resolve evidence and run declared evaluation suites
-./trust verify
+`trust verify` follows the evidence. For a blocking metric, it compares the evaluation file’s SHA-256 digest with the recorded digest, resolves the result key and applies the declared threshold. It also checks which tests the result file credits for that metric. The declared command runs without a shell and must succeed with every required test ID present in its output. A run that exits successfully but omits a required ID fails verification. [Verification code](trustlib/framework.py)
 
-# Render verified control coverage
-./trust coverage
-```
+`trust coverage` runs verification before producing a report. The committed snapshot covers eight components with executable evaluation gates and no open control exceptions. In the framework checkout, `./trust check` also catches a snapshot that has fallen behind the verified state. [Coverage report](reports/coverage.md)
 
-The offline reference and mutation tests run with:
+### When a control has an exception
 
-```bash
-python3 -m unittest discover -s tests -v
-```
+An `enforced` control needs evidence the verifier can resolve. A team marking a control `not_applicable` must explain why, and the policy must allow it. A temporary `exception` needs a record tied to the component and control, with an independent approver and an expiry date.
 
-Current repository verification: 8 manifests and 54 tests. The reference
-component evidence basis remains `measured` in this repository on `2026-07-27`.
+The router’s exception test shows the distinction in practice. It exercises a record that expired yesterday and names the same person as owner and approver. The verifier reports both problems. A second record with independent approval and valid dates passes that check. [Exception test](tests/test_framework.py#L277-L336) · [Exception rules](docs/decisions-and-exceptions.md)
 
-### Using T.R.U.S.T. in an existing repository
+## Use in your own repository
 
-Install the package from a T.R.U.S.T. checkout, then run the CLI from your
-project root:
+Install the CLI from the cloned T.R.U.S.T. checkout.
 
-```bash
-# From the T.R.U.S.T. checkout until the package is published to PyPI
+```sh
 pipx install .
+```
 
-cd my-project
+From the root of your own project, run the following commands. Replace `src/agent/` with a Python file or directory in that project.
+
+```sh
 trust init
 trust add src/agent/
 trust check
 ```
 
-`trust init` copies the versioned schema and policy into `.trust/`. `trust add`
-detects Python source and matching tests, then creates a reviewable draft without
-claiming that unsupported controls are enforced. `trust check` reports failures
-by component and tells you whether to add evidence, justify a permitted N/A, or
-link an approved exception.
+`trust init` adds the policy and schemas under `.trust/`. `trust add` looks for Python source and matching tests, then writes a draft under `.trust/components/`. Unresolved controls are marked `unsupported`, which makes the first check fail. Review the draft against the component’s actual authority. Add the evidence for each control, justify a permitted exemption or link an approved exception. Once the evaluation evidence is in place, set the lifecycle to `active` and rerun the check.
 
-Publishing `pipx install trust-ai` to PyPI remains in the
-[public roadmap](ROADMAP.md#existing-repository-bootstrap--in-progress).
+Use the exit status of `trust check` as the result of your CI step. The [roadmap](ROADMAP.md) tracks the packaged GitHub Action and PyPI distribution. The installation above uses the version in your checkout.
 
-## What the gate checks
+## Reading a component contract
 
-T.R.U.S.T. rejects an assurance claim when:
+A Schema 2.0 manifest links a component to its owner and records the reasoning behind its risk classification. It sets the authority mode and names the tools and resources the component may use. The remaining sections describe its data handling and the evidence behind its operational controls. The `.yaml` files follow a JSON-compatible subset of YAML. [Manifest schema](schema/trust.schema.json) · [Complete support-answer contract](components/support-answer-generator/trust.yaml)
 
-- referenced implementation, test, or operational evidence is missing;
-- an evaluation suite changed without a matching evidence hash;
-- a declared metric differs from the committed result artifact;
-- the successful test run does not report the required test IDs;
-- risk or authority policy requires a control that is not enforced; or
-- a control exception is missing, mis-scoped, unapproved, or expired.
-
-The gate proves that repository evidence supports the declared control. It does
-not turn a passing test fixture into a claim about production safety or
-compliance.
-
-## Why T.R.U.S.T.?
-
-Documentation can claim that a component has traceability, bounded authority, or
-an evaluation gate. A checkbox cannot establish whether the referenced artifact
-exists, the test suite changed, the metric came from those tests, or an exception
-is still valid.
-
-T.R.U.S.T. separates three layers:
-
-| Layer | Question | Repository mechanism |
-|---|---|---|
-| Declaration | What does this component claim? | `components/*/trust.yaml` |
-| Policy | What must this risk and authority level enforce? | `policies/risk-tiers.yaml` |
-| Verification | Does the evidence resolve and execute? | `trust verify` |
-
-The result is a reviewable chain from principle to control, from control to
-artifact, and from metric to the tests that produced it.
-
-## The assurance pipeline
-
-```mermaid
-flowchart LR
-    A["AI component<br/>trust.yaml"] --> B["trust lint"]
-    B --> C["Schema 2.0"]
-    B --> D["Risk and authority policy"]
-    C --> E["trust verify"]
-    D --> E
-    E --> F["Resolve evidence and exceptions"]
-    E --> G["Check suite hash and result artifact"]
-    E --> H["Execute declared tests without a shell"]
-    F --> I["Verified coverage"]
-    G --> I
-    H --> I
-    I --> J["PR / CI decision"]
-```
-
-`trust lint` checks what is declared. `trust verify` checks whether the
-declaration is supported by current repository evidence. Coverage is generated
-only after verification succeeds.
+Operational numbers carry an evidence label. A blocking metric must be `measured` on a named population with dated evidence. A sample timeout can be `illustrative`. A `recommended_default` has an owner and a condition for review, while an `externally_sourced` figure points to a dated source. These distinctions matter when someone copies a reference manifest into a real service. [Evidence labels](docs/evidence-labels.md)
 
 ## The five principles
 
-The canonical machine-readable source is
-[`framework/principles.yaml`](framework/principles.yaml). Repository checks keep
-this README, the [reference card](PRINCIPLES.md), deep dives, and review
-checklists synchronized.
+T.R.U.S.T. stands for Traceability, Resilience, Utility, Scope and Testability. The project keeps the definitions and review questions in this README in sync with its [machine-readable principles](framework/principles.yaml). The [review checklists](code-review/README.md) apply them during code review.
 
-### T1 — Traceability & Attribution
+<details>
+<summary>Read the canonical definitions and review questions</summary>
 
-> Significant AI results are linked to the versions of their instructions and models, the relevant inputs and sources, and the tool calls that produced them. Traceability supports attribution, audit, and replay; it does not prove truth or guarantee identical reproduction.
+**T1 · Traceability & Attribution**
 
-**Review question:** Can we establish what evidence, configuration, and actions produced this result?
+Significant AI results are linked to the versions of their instructions and models, the relevant inputs and sources, and the tool calls that produced them. Traceability supports attribution, audit, and replay; it does not prove truth or guarantee identical reproduction.
 
-### R — Resilience & Ownership
+*Can we establish what evidence, configuration, and actions produced this result?*
 
-> Every AI dependency has explicit failure semantics, bounded recovery behavior, an observable service objective, and a named owner. The system fails closed or degrades deliberately according to consequence.
+**R · Resilience & Ownership**
 
-**Review question:** How does this component fail or degrade, and who owns the outcome?
+Every AI dependency has explicit failure semantics, bounded recovery behavior, an observable service objective, and a named owner. The system fails closed or degrades deliberately according to consequence.
 
-### U — Utility & Bounds
+*How does this component fail or degrade, and who owns the outcome?*
 
-> Every AI call has an expected user or business benefit and explicit cost, latency, and resource bounds. Choose the lowest-cost path that meets measured quality and safety requirements.
+**U · Utility & Bounds**
 
-**Review question:** Is this the cheapest and fastest path that meets the required quality and safety?
+Every AI call has an expected user or business benefit and explicit cost, latency, and resource bounds. Choose the lowest-cost path that meets measured quality and safety requirements.
 
-### S — Scope & Structure
+*Is this the cheapest and fastest path that meets the required quality and safety?*
 
-> Model output and tool requests are untrusted. Authoritative state, authorization, and side effects remain under a deterministic control plane that enforces schemas, least privilege, and action boundaries before execution.
+**S · Scope & Structure**
 
-**Review question:** What may the model decide or do, and which code-enforced controls apply before execution?
+Model output and tool requests are untrusted. Authoritative state, authorization, and side effects remain under a deterministic control plane that enforces schemas, least privilege, and action boundaries before execution.
 
-### T2 — Testability & Oversight
+*What may the model decide or do, and which code-enforced controls apply before execution?*
 
-> AI changes are evaluated on versioned evidence with metrics and oversight proportional to consequence. Uncertainty is calibrated independently; high-risk actions require abstention, review, or another effective control.
+**T2 · Testability & Oversight**
 
-**Review question:** What evidence shows this change meets its quality and risk thresholds?
+AI changes are evaluated on versioned evidence with metrics and oversight proportional to consequence. Uncertainty is calibrated independently; high-risk actions require abstention, review, or another effective control.
 
-Traceability makes a result investigable, not necessarily true. Structured output
-makes a value parseable, not necessarily correct. Human review is one possible
-control, not a substitute for calibrated evaluation or safe system design.
+*What evidence shows this change meets its quality and risk thresholds?*
 
-## The component contract
+</details>
 
-Every AI-enabled component owns a `trust.yaml` conforming to
-[`schema/trust.schema.json`](schema/trust.schema.json).
+## What the reference cases establish
 
-Schema 2.0 records:
+- **Support triage.** The candidate clears its predeclared accuracy threshold on the committed ticket set. The case study records both classifier versions’ results and which inputs require manual review. [Triage case study](case-studies/support-triage.md)
+- **FAQ routing.** On ten synthetic requests, the baseline calls the generator ten times. The reference router calls it twice. Published FAQ entries can be reused, and generated answers stay out of the reusable cache. The result measures generator calls for this sequence. Estimating a cost saving would also require production traffic and prices. [FAQ case study](case-studies/faq-routing.md)
+- **Ticket actions.** The in-memory router accepts a valid plan and records no duplicate effects when it is replayed. Four invalid plans are blocked before any effects occur. Production adapters need their own evidence for transaction or compensation behaviour. [Action-control case study](case-studies/agentic-control.md)
 
-- reviewed consequence, likelihood, exposure, detectability, and rationale;
-- implementation and test artifacts;
-- data classification and evidence-labelled operational numbers;
-- effective authority, tools, resources, network scope, and effect bounds;
-- traceability, recovery, utility, evaluation, security, and operations controls;
-- exceptions and their independent approval.
+The [security and privacy overlay](docs/security-privacy-overlay.md) records requirements that cut across the five principles. A separate [standards crosswalk](docs/crosswalk.md) maps related controls for reference. The scope of a green CI check is the evidence in that checkout. Production effectiveness and certification require their own assessments.
 
-A shortened excerpt:
+## Development
 
-```json
-{
-  "schema_version": "2.0",
-  "component": "support-answer-generator",
-  "owner": "support-platform",
-  "risk": {
-    "consequence_tier": "medium",
-    "likelihood": "possible",
-    "exposure": "public",
-    "detectability": "medium",
-    "reviewed_by": "trust-maintainers",
-    "reviewed_at": "2026-07-27"
-  },
-  "authority": {
-    "mode": "read_only",
-    "allowed_tools": ["knowledge_search"],
-    "allowed_resources": ["support-kb:published"]
-  },
-  "traceability": {
-    "source_provenance": {
-      "status": "enforced",
-      "evidence": [
-        "examples/support-answer-generator/correct.py",
-        "tests/test_examples.py"
-      ]
-    }
-  }
-}
-```
+From the framework checkout, run the repository check and the full offline test suite.
 
-See the complete
-[`support-answer-generator/trust.yaml`](components/support-answer-generator/trust.yaml).
-
-## Explicit control status
-
-Every reviewable control has exactly one state:
-
-| Status | Meaning | Required proof |
-|---|---|---|
-| `enforced` | The repository claims the control exists | Resolvable and verifiable evidence |
-| `not_applicable` | The control does not apply in this scope | Concrete rationale; policy must permit N/A |
-| `unsupported` | A generated draft exposes an evidence decision that is not complete | Add evidence, use a permitted N/A, or link an approved exception; `trust check` fails |
-| `exception` | The control is temporarily unmet | Linked, approved, independently reviewed, unexpired exception |
-
-Generated manifests use `lifecycle: draft`; active manifests continue to use the
-same enforced evidence and blocking-metric requirements. This avoids treating an
-empty field as compliance or pretending that an undeployed example has
-production controls.
-
-Exception records conform to
-[`schema/exception.schema.json`](schema/exception.schema.json) and are verified
-for scope, evidence, independent approval, and expiry.
-
-## Risk determines rigor
-
-T.R.U.S.T. uses consequence and effective authority instead of
-MVP/PMF/Enterprise labels.
-
-| Dimension | Values |
-|---|---|
-| Consequence | `low`, `medium`, `high`, `critical` |
-| Authority | `advisory`, `read_only`, `reversible_write`, `irreversible_action` |
-
-The manifest also records likelihood, exposure, detectability, classification
-rationale, reviewer, and review date. Effective authority includes transitive
-tool capabilities—not merely the label attached to an agent.
-
-The policy in [`policies/risk-tiers.yaml`](policies/risk-tiers.yaml) increases
-required controls with consequence and authority:
-
-- components with tools must log tool events;
-- high-consequence components require source provenance, slice analysis,
-  oversight, sandboxing, audit, alert signals, and declared slices;
-- reversible writes require action-bound confirmation, payload-bound
-  idempotency, and transaction or compensation evidence;
-- critical actions require stricter tenant isolation, independent approval,
-  additional slices, and shorter exception lifetimes.
-
-See [`docs/risk-tiers.md`](docs/risk-tiers.md).
-
-## Executable evidence
-
-An evaluation claim is not accepted merely because a result file exists.
-
-Each suite binds:
-
-- a repository path and SHA-256 hash;
-- a shell-free command array;
-- declared test IDs;
-- a named population and evaluation date;
-- a result artifact.
-
-Each blocking metric binds:
-
-- `result_key` — where the observed value lives in the result artifact;
-- `test_ids` — which tests produced the result;
-- `comparator`, `threshold`, `observed`, and `unit`;
-- evidence basis and rationale.
-
-During `trust verify`, the framework checks that:
-
-1. the suite hash still matches;
-2. the evidence artifact contains the declared result key;
-3. the observed value matches the artifact;
-4. the comparator passes;
-5. metric test IDs match the artifact mapping;
-6. those tests belong to the suite;
-7. the successful test run actually reports every required test ID.
-
-The implementation lives in
-[`trustlib/framework.py`](trustlib/framework.py).
-
-## Security, privacy, and compliance overlay
-
-The overlay applies across all five principles and at every product stage:
-
-- data classification, retention, minimization, and PII policy;
-- tenant isolation, authentication, authorization, and least privilege;
-- tool, resource, network, and side-effect boundaries;
-- prompt injection and untrusted-content threat scenarios;
-- secrets, dependency/model provenance, and supply-chain controls;
-- sandboxing, deadlines, idempotency, confirmation, and rollback;
-- privacy-aware audit, alerts, incident ownership, and scoped exceptions.
-
-Injection detectors and string filters are signals, not trust boundaries.
-Capability restriction and deterministic authorization remain primary controls.
-
-Start with:
-
-- [`docs/security-privacy-overlay.md`](docs/security-privacy-overlay.md)
-- [`docs/threat-models/reference-components.md`](docs/threat-models/reference-components.md)
-
-## High-consequence action control
-
-The support-ticket router demonstrates controls that are often described but not
-bound to the exact action being executed:
-
-- confirmation is tied to authenticated identity, tenant, and canonical plan hash;
-- idempotency keys are bound to tenant and plan payload;
-- tool, transition, resource, and per-tool effect limits are checked first;
-- in-memory effects roll back when an adapter fails;
-- blocked, conflicting, failed, and applied plans emit audit events and alert
-  signals.
-
-Reference:
-[`sandbox_correct.py`](examples/state-structure/sandbox_correct.py).
-
-The example proves behavior for the committed in-memory fixture. Production
-adapters still need independent evidence for identity, storage, transactions,
-notifications, and monitoring.
-
-## Evidence-labelled numbers
-
-Operational thresholds, timeouts, rates, budgets, sample sizes, and cost claims
-declare one evidence basis:
-
-| Basis | Meaning |
-|---|---|
-| `measured` | Reproduced on a named population with dated evidence |
-| `illustrative` | Demonstrates mechanics; not a recommendation |
-| `recommended_default` | Starting value with owner and review condition |
-| `externally_sourced` | Taken from a dated primary source |
-
-See [`docs/evidence-labels.md`](docs/evidence-labels.md).
-
-## Verified coverage
-
-[`reports/coverage.md`](reports/coverage.md) is generated only after full evidence
-verification. It reports resolved control state—not merely the presence of
-manifest sections.
-
-Current repository snapshot:
-
-| Measure | Verified result |
-|---|---:|
-| Components | 8 |
-| Components without exceptions | 8 |
-| Executable evaluation gates | 8 |
-| Open component exceptions | 0 |
-
-Coverage means that repository evidence resolved and the declared suites passed.
-It does not prove production effectiveness, safety, fairness, or compliance.
-
-## Reference implementations
-
-Positive examples run offline with deterministic fake clients. Each states what
-it proves and what it does not prove.
-
-| Component | Demonstrated control |
-|---|---|
-| [Support answer generator](examples/support-answer-generator/correct.py) | Approved sources, citation validation, abstention |
-| [Document summarizer](examples/traceability/correct.py) | Observable call reconstruction and artifact references |
-| [GraphRAG answerer](examples/traceability/graphrag_correct.py) | Traversal provenance and source-node trace |
-| [Code generator](examples/resilience/correct.py) | Total deadline, bounded fallback, unsafe-output rejection |
-| [FAQ answerer](examples/unit-economics/correct.py) | Scoped caching and bounded routing |
-| [Job data extractor](examples/state-structure/correct.py) | Schema, relation, and non-empty evidence validation |
-| [Support ticket router](examples/state-structure/sandbox_correct.py) | Bounded authority and side-effect control |
-| [Support ticket triage](examples/testability/correct.py) | Versioned baseline/candidate evaluation and abstention |
-
-The paired `violation.py` files are intentionally unsafe teaching examples.
-
-## Reproducible case studies
-
-The repository includes measured executions of committed synthetic fixtures:
-
-- [support-triage candidate gate](case-studies/support-triage.md);
-- [FAQ routing call reduction](case-studies/faq-routing.md);
-- [agentic control-plane blocking](case-studies/agentic-control.md).
-
-They are real repository executions, not production deployments. Results must not
-be generalized beyond their stated population.
-
-No independently reproducible external-project assessment is published yet. The
-[external project evidence milestone](ROADMAP.md#external-project-evidence--planned)
-requires at least three projects, exact control counts, commit-pinned evidence,
-reproducible commands, findings, and explicit limitations. Until that milestone
-is met, T.R.U.S.T. does not present its own fixtures as adoption evidence.
-
-## Standards crosswalk
-
-The versioned [crosswalk](docs/crosswalk.md) maps T.R.U.S.T. engineering controls
-to themes in:
-
-- NIST AI RMF;
-- OWASP Top 10 for LLM and Generative AI Applications;
-- Google Secure AI Framework;
-- ISO/IEC 42001.
-
-The mapping is informative and non-exhaustive. Passing `trust check` does not
-establish certification or regulatory compliance.
-
-## Repository map
-
-```text
-framework/       canonical principle definitions
-principles/      durable-principle deep dives
-code-review/     pull-request review checklists
-components/      Schema 2.0 component contracts
-schema/          component and exception JSON Schemas
-policies/        consequence and authority requirements
-trustlib/        lint, policy, evidence, and coverage engine
-examples/        executable references and unsafe counterexamples
-evals/           versioned evaluation populations
-tests/           unit, evidence, mutation, and negative tests
-case-studies/    reproducible fixture-based measurements
-docs/            overlays, risk model, threat models, practices, crosswalk
-registry/        dated provider/model facts
-reports/         verified coverage snapshot
-exceptions/      scoped control exceptions
-ROADMAP.md        adoption milestones and acceptance criteria
-```
-
-## What T.R.U.S.T. does not promise
-
-Adopting the framework does not by itself prove that an AI system is:
-
-- correct, safe, secure, private, fair, or fit for a specific domain;
-- representative of production populations;
-- compliant with a law, contract, or external standard;
-- protected by production monitoring merely because an offline example passes.
-
-T.R.U.S.T. makes claims explicit and evidence reviewable. The quality and scope
-of that evidence remain engineering and governance responsibilities.
-
-## Contributing
-
-Follow the repository's [contribution and editing rules](CONTRIBUTING.md).
-
-Before opening a pull request:
-
-```bash
+```sh
 ./trust check
 python3 -m unittest discover -s tests -v
 ```
 
-Keep the pull request focused on one assurance improvement. Changes to
-canonical principles require a recorded decision. Control exceptions require
-an owner, independent approver, evidence, expiry, and removal or review plan.
-
-See:
-
-- [`CHANGELOG.md`](CHANGELOG.md)
-- [`docs/decisions-and-exceptions.md`](docs/decisions-and-exceptions.md)
-- [`docs/practices_2026_Q3.md`](docs/practices_2026_Q3.md)
-
-## License
-
-[MIT](LICENSE)
+[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT licence](LICENSE)
