@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0",
-  "evaluated_at": "2026-07-27",
+  "schema_version": "1.1",
+  "evaluated_at": "2026-12-11",
   "suite": {
     "path": "tests/test_examples.py",
     "sha256": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
@@ -17,13 +17,13 @@
     "-v"
   ],
   "test_ids": [
-    "test_measured_reference_sequence",
-    "test_generated_answer_is_not_reused",
-    "test_reference_output_token_limit_is_enforced"
+    "test_examples.UtilityTests.test_measured_reference_sequence",
+    "test_examples.UtilityTests.test_generated_answer_is_not_reused",
+    "test_examples.UtilityTests.test_reference_output_token_limit_is_enforced"
   ],
   "result_tests": {
     "metrics.generator_call_reduction": [
-      "test_measured_reference_sequence"
+      "test_examples.UtilityTests.test_measured_reference_sequence"
     ]
   },
   "population": "ten synthetic FAQ queries plus cache-isolation and reference-token-bound fixtures",
@@ -35,5 +35,16 @@
     "generated_answers_cached": 0,
     "reference_token_limit_enforcement_rate": 1.0
   },
-  "limitations": "Repository routing mechanics only; no production cost, semantic-quality, or tokenizer claim."
+  "limitations": "Repository routing mechanics only; no production cost, semantic-quality, or tokenizer claim.",
+  "subject_fingerprints": {
+    "faq-answerer": {
+      "inputs": {
+        "examples/unit-economics/correct.py": "c84950e567b8848e8d266dfb8457d278745697505aaa39b7593be1bd667cb7bb",
+        "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
+        "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
+        "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
+      },
+      "sha256": "f85f60ee86a9dd6874db0af2112722e51971d5496a6995b1d93d8ebf6f53d3ca"
+    }
+  }
 }

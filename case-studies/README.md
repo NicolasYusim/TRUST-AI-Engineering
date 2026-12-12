@@ -9,3 +9,7 @@ not be generalized to another population.
 - [`agentic-control.md`](agentic-control.md)
 
 The matching JSON under `results/` is checked by unit tests.
+
+The [external micrograd replay](external/micrograd/README.md) exercises the installed wheel on a pinned upstream checkout.
+
+The [Codex triage comparison](codex-triage.md) includes two archived model evaluations and an offline comparison command.

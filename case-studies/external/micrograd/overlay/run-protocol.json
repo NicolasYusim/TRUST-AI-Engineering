@@ -1,0 +1,7 @@
+{
+  "population": "Four synthetic two-feature inputs, including a tie.",
+  "gates": {
+    "metrics.accuracy": {"comparator": ">=", "threshold": 1.0},
+    "metrics.max_attempts": {"comparator": "<=", "threshold": 1}
+  }
+}

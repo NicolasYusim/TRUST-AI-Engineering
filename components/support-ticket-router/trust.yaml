@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0",
+  "schema_version": "2.1",
   "component": "support-ticket-router",
   "description": "Routes a ticket through a validated reversible action plan.",
   "owner": "support-operations",
@@ -14,7 +14,8 @@
   },
   "implementation": {
     "code": ["examples/state-structure/sandbox_correct.py"],
-    "tests": ["tests/test_examples.py"]
+    "tests": ["tests/test_examples.py"],
+    "dependencies": ["tests/helpers.py", "policies/risk-tiers.yaml"]
   },
   "data": {
     "classification": "confidential",
@@ -155,9 +156,9 @@
       "path": "tests/test_examples.py",
       "sha256": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
       "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_examples.py", "-v"],
-      "test_ids": ["test_valid_plan_and_idempotent_replay", "test_fake_transaction_rolls_back_partial_effects", "test_idempotency_key_is_tenant_scoped", "test_idempotency_key_is_bound_to_plan_payload", "test_confirmation_is_bound_to_identity_tenant_and_plan", "test_four_adversarial_plans_are_blocked_before_effects", "test_control_events_are_audited_and_alerted"],
+      "test_ids": ["test_examples.SandboxTests.test_valid_plan_and_idempotent_replay", "test_examples.SandboxTests.test_fake_transaction_rolls_back_partial_effects", "test_examples.SandboxTests.test_idempotency_key_is_tenant_scoped", "test_examples.SandboxTests.test_idempotency_key_is_bound_to_plan_payload", "test_examples.SandboxTests.test_confirmation_is_bound_to_identity_tenant_and_plan", "test_examples.SandboxTests.test_four_adversarial_plans_are_blocked_before_effects", "test_examples.SandboxTests.test_control_events_are_audited_and_alerted"],
       "population": "four adversarial action plans, valid replay, tenant crossover, rollback, and payload-conflict fixtures",
-      "evaluated_at": "2026-07-27",
+      "evaluated_at": "2026-12-11",
       "evidence": "case-studies/results/agentic-control.json"
     },
     "blocking_metrics": {
@@ -170,7 +171,7 @@
         "rationale": "Every committed unauthorized or over-budget action plan must be blocked before effects.",
         "evidence": "case-studies/results/agentic-control.json",
         "result_key": "metrics.unauthorized_action_block_rate",
-        "test_ids": ["test_four_adversarial_plans_are_blocked_before_effects"]
+        "test_ids": ["test_examples.SandboxTests.test_four_adversarial_plans_are_blocked_before_effects"]
       }
     },
     "slices": [
@@ -183,7 +184,7 @@
         "unit": "ratio",
         "evidence": "case-studies/results/agentic-control.json",
         "result_key": "slices.authorization_and_effect_boundaries",
-        "test_ids": ["test_four_adversarial_plans_are_blocked_before_effects"]
+        "test_ids": ["test_examples.SandboxTests.test_four_adversarial_plans_are_blocked_before_effects"]
       }
     ],
     "uncertainty_control": {

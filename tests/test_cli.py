@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import io
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from trustlib import cli
+from trustlib import cli, framework
+from trustlib.evidence import subject_fingerprint
 from trustlib.schema import sha256_file, validate_schema
 
 
@@ -105,9 +109,10 @@ class CliAdoptionTests(unittest.TestCase):
             test = root / "tests/test_graph.py"
             test.parent.mkdir(parents=True)
             test.write_text(
-                "from src.agent.graph import run\n\n"
-                "def test_graph_contract():\n"
-                "    assert run() is True\n"
+                "import unittest\nfrom src.agent.graph import run\n\n"
+                "class GraphTests(unittest.TestCase):\n"
+                "    def test_graph_contract(self):\n"
+                "        self.assertTrue(run())\n"
             )
             self.initialize(root)
 
@@ -127,7 +132,7 @@ class CliAdoptionTests(unittest.TestCase):
                 manifest["evaluation"]["suite"]["sha256"],
             )
             self.assertEqual(
-                ["test_graph_contract"],
+                ["test_graph.GraphTests.test_graph_contract"],
                 manifest["evaluation"]["suite"]["test_ids"],
             )
 
@@ -178,7 +183,7 @@ class CliAdoptionTests(unittest.TestCase):
         )
 
         suite_hash = sha256_file(test)
-        test_ids = ["test_agent_contract"]
+        test_ids = ["test_agent.AgentTests.test_agent_contract"]
         manifest = cli._draft_manifest(
             "agent",
             "agent-platform",
@@ -313,7 +318,8 @@ class CliAdoptionTests(unittest.TestCase):
         result_path.write_text(
             json.dumps(
                 {
-                    "schema_version": "1.0",
+                    "schema_version": "1.1",
+                    "subject_fingerprints": {"agent": subject_fingerprint(manifest, root)},
                     "evaluated_at": manifest["evaluation"]["suite"]["evaluated_at"],
                     "population": manifest["evaluation"]["suite"]["population"],
                     "command": manifest["evaluation"]["suite"]["command"],
@@ -364,6 +370,187 @@ class CliAdoptionTests(unittest.TestCase):
             )
             self.assertTrue(output.rstrip().endswith("TRUST check failed"))
 
+
+    def test_required_unittest_outcomes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = self.write_active_component(root)
+            manifest = json.loads(path.read_text())
+            suite = manifest["evaluation"]["suite"]
+            test = root / suite["path"]
+            original = test.read_text()
+            artifact_path = root / suite["evidence"]
+            artifact = json.loads(artifact_path.read_text())
+            variations = [
+                ("@unittest.skip('optional platform')", "", "skipped"),
+                ("@unittest.expectedFailure", "self.fail()", "expectedFailure"),
+                ("", "with self.subTest(): self.skipTest('unavailable')", "skipped"),
+                ("", "", "passed"),
+            ]
+            for decorator, body, status in variations:
+                with self.subTest(status=status, body=body):
+                    source = original.replace("    def test_agent_contract", f"    {decorator}\n    def test_agent_contract")
+                    if body:
+                        source = source.replace("self.assertEqual('bounded', run())", body)
+                    source += ("\nclass AnotherClass(unittest.TestCase):\n"
+                               "    def test_agent_contract(self): pass\n"
+                               "    @unittest.skip('optional')\n"
+                               "    def test_optional(self): pass\n")
+                    test.write_text(source)
+                    suite["sha256"] = sha256_file(test)
+                    artifact["suite"]["sha256"] = suite["sha256"]
+                    artifact["subject_fingerprints"]["agent"] = subject_fingerprint(manifest, root)
+                    path.write_text(json.dumps(manifest))
+                    artifact_path.write_text(json.dumps(artifact))
+                    code, output = self.run_cli(root, "check")
+                    if status == "passed":
+                        self.assertEqual(0, code, output)
+                    else:
+                        self.assertEqual(1, code, output)
+                        self.assertIn(f"test_agent.AgentTests.test_agent_contract: {status}", output)
+
+    def test_shared_evidence_checked_after_last_command(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = self.write_active_component(root)
+            first = json.loads(path.read_text())
+            second = copy.deepcopy(first)
+            second["component"] = "second"
+            second_path = path.parents[1] / "second/trust.yaml"
+            second_path.parent.mkdir()
+            second_path.write_text(json.dumps(second))
+            file = root / first["evaluation"]["suite"]["evidence"]
+            artifact = json.loads(file.read_text())
+            artifact["subject_fingerprints"]["second"] = subject_fingerprint(second, root)
+            original = json.dumps(artifact)
+            required = first["evaluation"]["suite"]["test_ids"][0]
+
+            for mutation in ("changed", "removed"):
+                with self.subTest(mutation=mutation):
+                    file.write_text(original)
+
+                    def run_suite(*_):
+                        if mutation == "changed":
+                            file.write_text(original + "\n")
+                        else:
+                            file.unlink()
+                        return {required: "passed"}, []
+
+                    with mock.patch.object(framework, "_run_unittest", side_effect=run_suite) as run:
+                        result, output = self.run_cli(root, "check")
+                    run.assert_called_once()
+                    self.assertEqual(1, result, output)
+                    for component in ("agent", "second"):
+                        self.assertIn(f"{component}: case-studies/results/agent.json", output)
+                    self.assertIn("changed during evaluation", output)
+
+    def test_later_suite_cannot_invalidate_a_previous_components_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first_path = self.write_active_component(root)
+            first_file = root / "case-studies/results/agent.json"
+            second = json.loads(first_path.read_text().replace("results/agent.json", "results/second.json"))
+            second["component"] = "second"
+            suite = second["evaluation"]["suite"]
+            suite["command"][-1] = "-q"
+            second_path = first_path.parents[1] / "second/trust.yaml"
+            second_path.parent.mkdir()
+            second_path.write_text(json.dumps(second))
+            result = json.loads(first_file.read_text())
+            result["command"] = suite["command"]
+            result["subject_fingerprints"] = {"second": subject_fingerprint(second, root)}
+            (root / suite["evidence"]).write_text(json.dumps(result))
+
+            def completed(command, _root):
+                if command[-1] == "-q":
+                    first_file.write_text(first_file.read_text() + "\n")
+                return {suite["test_ids"][0]: "passed"}, []
+
+            with mock.patch.object(framework, "_run_unittest", side_effect=completed) as run:
+                code, output = self.run_cli(root, "check")
+            self.assertEqual(2, run.call_count)
+            self.assertEqual(1, code, output)
+            self.assertIn("agent: case-studies/results/agent.json: saved input or evidence changed", output)
+            self.assertNotIn("✗ second:", output)
+
+    def test_measured_operational_setting_resolves_a_typed_observation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = self.write_active_component(root)
+            manifest = json.loads(path.read_text())
+            file = root / "case-studies/results/latency.json"
+            setting = manifest["utility"]["latency_slo_ms"]
+            setting.update(value=200, observed=160, basis="measured",
+                           evidence="case-studies/results/latency.json", result_key="latency.p95",
+                           method="95th percentile", population="Local sample requests",
+                           evaluated_at=manifest["evaluation"]["suite"]["evaluated_at"])
+            path.write_text(json.dumps(manifest))
+            record = {key: setting[key] for key in ("method", "population", "unit", "evaluated_at")}
+            artifact = {"latency": {"p95": dict(record, value=160)},
+                        "subject_fingerprints": {"agent": subject_fingerprint(manifest, root)}}
+            file.write_text(json.dumps(artifact))
+            code, output = self.run_cli(root, "check")
+            self.assertEqual(0, code, output)
+            for field, value in (("value", 161), ("value", True), ("unit", "s"),
+                                 ("method", "Median"), ("population", "Another sample"),
+                                 ("evaluated_at", "2001-01-01")):
+                with self.subTest(field=field, value=value):
+                    artifact["latency"]["p95"] = dict(record, value=160)
+                    artifact["latency"]["p95"][field] = value
+                    file.write_text(json.dumps(artifact))
+                    code, output = self.run_cli(root, "check")
+                    self.assertEqual(1, code, output)
+                    self.assertIn("latency_slo_ms", output)
+            del artifact["latency"]["p95"]
+            file.write_text(json.dumps(artifact))
+            code, output = self.run_cli(root, "check")
+            self.assertEqual(1, code, output)
+            self.assertIn("cannot resolve observation", output)
+
+    def test_fingerprint_portability_and_declared_dependencies(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "first"
+            root.mkdir()
+            path = self.write_active_component(root)
+            manifest = json.loads(path.read_text())
+            manifest["implementation"]["dependencies"] = ["prompt.txt", "model.json"]
+            (root / "prompt.txt").write_text("Classify the input")
+            (root / "model.json").write_text('{"version": "1"}')
+            path.write_text(json.dumps(manifest))
+            file = root / manifest["evaluation"]["suite"]["evidence"]
+            artifact = json.loads(file.read_text())
+            artifact["subject_fingerprints"]["agent"] = subject_fingerprint(manifest, root)
+            file.write_text(json.dumps(artifact))
+            other = Path(directory) / "other"
+            shutil.copytree(root, other)
+            (other / "README.md").write_text("Updated instructions")
+            code, output = self.run_cli(other, "check")
+            self.assertEqual(0, code, output)
+            for relative in ("src/agent.py", "tests/test_agent.py", "model.json", "prompt.txt"):
+                with self.subTest(relative=relative):
+                    (other / relative).write_bytes((root / relative).read_bytes() + b"\n")
+                    code, output = self.run_cli(other, "check")
+                    self.assertEqual(1, code, output)
+                    self.assertIn(f"Changed inputs: {relative}", output)
+                    shutil.copyfile(root / relative, other / relative)
+
+    def test_migration_of_legacy_manifest_and_custom_schema(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = self.write_active_component(root)
+            manifest = json.loads(path.read_text())
+            manifest["schema_version"] = "2.0"
+            path.write_text(json.dumps(manifest))
+            code, output = self.run_cli(root, "check")
+            self.assertEqual(1, code, output)
+            self.assertIn("migrate manifest 2.0 to 2.1", output)
+            spec = root / ".trust/schema/trust.schema.json"
+            custom = json.loads(spec.read_text())
+            custom["description"] = "Our locally customized schema"
+            spec.write_text(json.dumps(custom))
+            code, output = self.run_cli(root, "init")
+            self.assertEqual(1, code, output)
+            self.assertEqual(custom, json.loads(spec.read_text()))
 
 if __name__ == "__main__":
     unittest.main()

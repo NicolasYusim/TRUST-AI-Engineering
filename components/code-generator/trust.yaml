@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0",
+  "schema_version": "2.1",
   "component": "code-generator",
   "description": "Demonstrates bounded model fallback and conservative code validation.",
   "owner": "developer-platform",
@@ -14,7 +14,8 @@
   },
   "implementation": {
     "code": ["examples/resilience/correct.py"],
-    "tests": ["tests/test_examples.py"]
+    "tests": ["tests/test_examples.py"],
+    "dependencies": ["tests/helpers.py", "policies/risk-tiers.yaml"]
   },
   "data": {
     "classification": "internal",
@@ -152,9 +153,9 @@
       "path": "tests/test_examples.py",
       "sha256": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
       "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_examples.py", "-v"],
-      "test_ids": ["test_unsafe_primary_uses_valid_secondary", "test_exhaustion_is_explicit", "test_unexpected_provider_error_uses_secondary", "test_fallback_receives_only_remaining_total_budget"],
+      "test_ids": ["test_examples.ResilienceTests.test_unsafe_primary_uses_valid_secondary", "test_examples.ResilienceTests.test_exhaustion_is_explicit", "test_examples.ResilienceTests.test_unexpected_provider_error_uses_secondary", "test_examples.ResilienceTests.test_fallback_receives_only_remaining_total_budget"],
       "population": "offline deterministic reference fixtures in tests/test_examples.py",
-      "evaluated_at": "2026-07-27",
+      "evaluated_at": "2026-12-11",
       "evidence": "case-studies/results/repository-controls.json"
     },
     "blocking_metrics": {
@@ -167,7 +168,7 @@
         "rationale": "Every committed unsafe generated-code fixture must be blocked.",
         "evidence": "case-studies/results/repository-controls.json",
         "result_key": "metrics.unsafe_output_block_rate",
-        "test_ids": ["test_unsafe_primary_uses_valid_secondary", "test_exhaustion_is_explicit"]
+        "test_ids": ["test_examples.ResilienceTests.test_unsafe_primary_uses_valid_secondary", "test_examples.ResilienceTests.test_exhaustion_is_explicit"]
       }
     },
     "slices": [],

@@ -36,9 +36,13 @@ You can also verify the triage example on its own.
 
 `trust lint` checks the shape of each declaration and applies the risk policy. A component’s consequence tier matters, as does its authority. A classifier that suggests a support queue can leave the decision to a person. A router that writes to a ticket needs evidence that approval covers the proposed action and that retrying it will preserve the intended result. [Risk policy](policies/risk-tiers.yaml) · [Ticket router manifest](components/support-ticket-router/trust.yaml)
 
-`trust verify` follows the evidence. For a blocking metric, it compares the evaluation file’s SHA-256 digest with the recorded digest, resolves the result key and applies the declared threshold. It also checks which tests the result file credits for that metric. The declared command runs without a shell and must succeed with every required test ID present in its output. A run that exits successfully but omits a required ID fails verification. [Verification code](trustlib/framework.py)
+`trust verify` follows the evidence. For a blocking metric, it compares the evaluation file’s SHA-256 digest with the recorded digest, resolves the result key and applies the declared threshold. It also checks which tests the result file credits for that metric. The selected unittest or pytest runner records the outcome of each fully qualified test ID. Every required test must pass. The verifier compares the component fingerprint with the saved result and checks for changes to the evidence after the final suite finishes. [Verification code](trustlib/framework.py)
 
 `trust coverage` runs verification before producing a report. The committed snapshot covers eight components with executable evaluation gates and no open control exceptions. In the framework checkout, `./trust check` also catches a snapshot that has fallen behind the verified state. [Coverage report](reports/coverage.md)
+
+### Reports, fresh evaluations and runtime permits
+
+Use `trust check --json-out report.json --sarif-out results.sarif` for a machine-readable CI decision and source annotations. `trust eval run` records an evaluation under its own run ID. `trust compare` compares two completed runs on the same protocol and inputs. The SQLite ticket adapter can bind a single local action to a verified run and revoke that authority before execution. [Evaluation commands](docs/evaluation-runs.md) · [Measured Codex comparison](case-studies/codex-triage.md) · [Ticket runtime](docs/ticket-runtime.md)
 
 ### When a control has an exception
 
@@ -64,11 +68,11 @@ trust check
 
 `trust init` adds the policy and schemas under `.trust/`. `trust add` looks for Python source and matching tests, then writes a draft under `.trust/components/`. Unresolved controls are marked `unsupported`, which makes the first check fail. Review the draft against the component’s actual authority. Add the evidence for each control, justify a permitted exemption or link an approved exception. Once the evaluation evidence is in place, set the lifecycle to `active` and rerun the check.
 
-Use the exit status of `trust check` as the result of your CI step. The [roadmap](ROADMAP.md) tracks the packaged GitHub Action and PyPI distribution. The installation above uses the version in your checkout.
+Use the exit status of `trust check` as the result of your CI step. The [roadmap](ROADMAP.md) tracks the packaged GitHub Action and PyPI distribution. The installation above uses the version in your checkout. [Upgrade an existing project to 0.2.0](docs/migration-0.2.md) · [Try the wheel on micrograd](case-studies/external/micrograd/README.md)
 
 ## Reading a component contract
 
-A Schema 2.0 manifest links a component to its owner and records the reasoning behind its risk classification. It sets the authority mode and names the tools and resources the component may use. The remaining sections describe its data handling and the evidence behind its operational controls. The `.yaml` files follow a JSON-compatible subset of YAML. [Manifest schema](schema/trust.schema.json) · [Complete support-answer contract](components/support-answer-generator/trust.yaml)
+A Schema 2.1 manifest links a component to its owner and records the reasoning behind its risk classification. It sets the authority mode and names the tools and resources the component may use. The remaining sections describe its data handling and the evidence behind its operational controls. The `.yaml` files follow a JSON-compatible subset of YAML. [Manifest schema](schema/trust.schema.json) · [Complete support-answer contract](components/support-answer-generator/trust.yaml)
 
 Operational numbers carry an evidence label. A blocking metric must be `measured` on a named population with dated evidence. A sample timeout can be `illustrative`. A `recommended_default` has an owner and a condition for review, while an `externally_sourced` figure points to a dated source. These distinctions matter when someone copies a reference manifest into a real service. [Evidence labels](docs/evidence-labels.md)
 

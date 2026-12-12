@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0",
+  "schema_version": "2.1",
   "component": "document-summarizer",
   "description": "Produces a summary and a privacy-aware provenance record.",
   "owner": "document-platform",
@@ -14,7 +14,8 @@
   },
   "implementation": {
     "code": ["examples/traceability/correct.py"],
-    "tests": ["tests/test_examples.py"]
+    "tests": ["tests/test_examples.py"],
+    "dependencies": ["tests/helpers.py", "policies/risk-tiers.yaml"]
   },
   "data": {
     "classification": "confidential",
@@ -152,9 +153,9 @@
       "path": "tests/test_examples.py",
       "sha256": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
       "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_examples.py", "-v"],
-      "test_ids": ["test_observable_call_is_reconstructable"],
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
       "population": "offline deterministic reference fixtures in tests/test_examples.py",
-      "evaluated_at": "2026-07-27",
+      "evaluated_at": "2026-12-11",
       "evidence": "case-studies/results/repository-controls.json"
     },
     "blocking_metrics": {
@@ -167,7 +168,7 @@
         "rationale": "Every required trace field must be present and resolvable.",
         "evidence": "case-studies/results/repository-controls.json",
         "result_key": "metrics.trace_completeness",
-        "test_ids": ["test_observable_call_is_reconstructable"]
+        "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"]
       }
     },
     "slices": [],

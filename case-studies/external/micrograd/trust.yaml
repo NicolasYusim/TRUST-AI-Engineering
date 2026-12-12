@@ -1,0 +1,295 @@
+{
+  "schema_version": "2.1",
+  "lifecycle": "active",
+  "component": "classifier",
+  "description": "Local two-feature micrograd classifier for four labeled synthetic examples.",
+  "owner": "trust-maintainers",
+  "risk": {
+    "consequence_tier": "low",
+    "likelihood": "possible",
+    "exposure": "isolated",
+    "detectability": "medium",
+    "rationale": "A wrong label affects a local test fixture with no deployed consumers.",
+    "reviewed_by": "trust-maintainers",
+    "reviewed_at": "2026-12-11"
+  },
+  "implementation": {
+    "code": [
+      "classifier.py"
+    ],
+    "tests": [
+      "tests/test_classifier.py"
+    ],
+    "dependencies": [
+      "model.json",
+      "evaluation.py",
+      "micrograd/__init__.py",
+      "micrograd/engine.py",
+      "micrograd/nn.py",
+      ".trust/policies/risk-tiers.yaml"
+    ]
+  },
+  "data": {
+    "classification": "public",
+    "pii_allowed": false,
+    "retention_days": {
+      "value": 0,
+      "unit": "days",
+      "basis": "illustrative",
+      "rationale": "Illustrative setting for synthetic public feature pairs."
+    }
+  },
+  "authority": {
+    "mode": "advisory",
+    "allowed_tools": [],
+    "allowed_resources": [],
+    "allowed_network_destinations": [],
+    "max_effects": {
+      "value": 0,
+      "unit": "effects",
+      "basis": "illustrative",
+      "rationale": "Advisory label only; the example has no write adapter."
+    },
+    "confirmation": {
+      "status": "not_applicable",
+      "rationale": "A local prediction cannot change an external resource.",
+      "evidence": [],
+      "identity_source": "not_applicable",
+      "bound_to_plan": false
+    },
+    "idempotency": {
+      "status": "not_applicable",
+      "rationale": "A local prediction cannot change an external resource.",
+      "evidence": [],
+      "key_scope": "not_applicable",
+      "payload_binding": false
+    },
+    "transaction_or_compensation": {
+      "status": "not_applicable",
+      "rationale": "A local prediction cannot change an external resource.",
+      "evidence": [],
+      "strategy": "not_applicable",
+      "rollback_or_compensation": "No write effects are declared in advisory mode."
+    },
+    "independent_approval": {
+      "status": "not_applicable",
+      "rationale": "A local prediction cannot change an external resource.",
+      "evidence": [],
+      "identity_source": "not_applicable",
+      "independent_from_owner": false
+    }
+  },
+  "traceability": {
+    "prompt_versioning": {
+      "rationale": "Classifier and coefficients are versioned inputs to the evaluation.",
+      "status": "enforced",
+      "evidence": [
+        "classifier.py",
+        "tests/test_classifier.py"
+      ]
+    },
+    "input_provenance": {
+      "rationale": "Evaluation pairs are fixed in the versioned evaluation procedure.",
+      "status": "enforced",
+      "evidence": [
+        "tests/test_classifier.py",
+        "classifier.py"
+      ]
+    },
+    "input_provenance_method": "artifact_reference",
+    "source_provenance": {
+      "rationale": "There is no retrieval or external knowledge source.",
+      "status": "not_applicable",
+      "evidence": []
+    },
+    "source_provenance_method": "not_applicable",
+    "tool_event_logging": {
+      "rationale": "The classifier exposes no tools.",
+      "status": "not_applicable",
+      "evidence": []
+    }
+  },
+  "resilience": {
+    "timeout_ms": {
+      "value": 30000,
+      "unit": "ms",
+      "basis": "illustrative",
+      "rationale": "Illustrative deadline for an offline example without a latency claim."
+    },
+    "max_attempts": {
+      "value": 1,
+      "unit": "attempts",
+      "basis": "measured",
+      "observed": 1,
+      "evidence": "case-studies/results/classifier.json",
+      "result_key": "observations.attempts",
+      "population": "Four synthetic two-feature inputs, including a tie.",
+      "evaluated_at": "2026-12-11",
+      "method": "Maximum forward calls counted per labeled input.",
+      "rationale": "A single local forward pass suffices for each of the four fixtures."
+    },
+    "failure_mode": "fail_closed",
+    "fallback": "Reject invalid input locally and return no label.",
+    "owner": "trust-maintainers",
+    "bounded_recovery": {
+      "rationale": "There is one forward pass per valid input and no retry loop.",
+      "status": "enforced",
+      "evidence": [
+        "classifier.py",
+        "tests/test_classifier.py"
+      ]
+    },
+    "service_objective": {
+      "rationale": "All four fixture labels must agree with the expected outputs.",
+      "status": "enforced",
+      "evidence": [
+        "case-studies/results/classifier.json"
+      ]
+    }
+  },
+  "utility": {
+    "expected_benefit": {
+      "rationale": "The advisory classifier assigns the expected labels on four fixture inputs.",
+      "status": "enforced",
+      "evidence": [
+        "case-studies/results/classifier.json"
+      ]
+    },
+    "latency_slo_ms": {
+      "value": 30000,
+      "unit": "ms",
+      "basis": "illustrative",
+      "rationale": "Illustrative configuration for the local numeric classification example."
+    },
+    "monthly_budget_usd": {
+      "value": 0,
+      "unit": "USD/month",
+      "basis": "illustrative",
+      "rationale": "Illustrative configuration for the local numeric classification example."
+    },
+    "output_token_limit": {
+      "value": 1,
+      "unit": "reference_tokens",
+      "basis": "illustrative",
+      "rationale": "Illustrative configuration for the local numeric classification example."
+    },
+    "resource_bounds": {
+      "rationale": "Only one inference call is used per evaluated input.",
+      "status": "enforced",
+      "evidence": [
+        "tests/test_classifier.py",
+        "case-studies/results/classifier.json"
+      ]
+    }
+  },
+  "evaluation": {
+    "suite": {
+      "path": "tests/test_classifier.py",
+      "sha256": "e726e342a332ccd34deda52b7ee2b8f70eb6426ef37c736e9306452d40957720",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_classifier.py",
+        "-v"
+      ],
+      "test_ids": [
+        "test_classifier.ClassifierTests.test_classification",
+        "test_classifier.ClassifierTests.test_tie_goes_to_review"
+      ],
+      "population": "Four synthetic two-feature inputs, including a tie.",
+      "evaluated_at": "2026-12-11",
+      "evidence": "case-studies/results/classifier.json"
+    },
+    "blocking_metrics": {
+      "accuracy": {
+        "comparator": ">=",
+        "threshold": 1.0,
+        "observed": 1.0,
+        "unit": "ratio",
+        "basis": "measured",
+        "rationale": "All four fixture labels must match their expected values.",
+        "evidence": "case-studies/results/classifier.json",
+        "result_key": "metrics.accuracy",
+        "test_ids": [
+          "test_classifier.ClassifierTests.test_classification"
+        ]
+      }
+    },
+    "slices": [],
+    "uncertainty_control": {
+      "rationale": "Tied scores yield a review label.",
+      "status": "enforced",
+      "evidence": [
+        "classifier.py",
+        "tests/test_classifier.py"
+      ]
+    },
+    "slice_analysis": {
+      "rationale": "The isolated fixture does not estimate production subpopulation metrics.",
+      "status": "not_applicable",
+      "evidence": []
+    },
+    "oversight": {
+      "rationale": "Labels remain local and cannot trigger an external action.",
+      "status": "not_applicable",
+      "evidence": []
+    },
+    "generation": {
+      "default": "offline",
+      "profiles": {
+        "offline": {
+          "producer": "evaluate_run.py",
+          "protocol": "run-protocol.json",
+          "configuration": {
+            "model": "fixed-weight-neuron"
+          }
+        }
+      }
+    }
+  },
+  "security": {
+    "threat_model": {
+      "rationale": "The fixture identifies model drift and the advisory authority boundary.",
+      "status": "enforced",
+      "evidence": [
+        "docs/threat-models/classifier.md"
+      ]
+    },
+    "tenant_isolation": "not_applicable",
+    "secrets": {
+      "rationale": "The example has no credentials or provider integration.",
+      "status": "not_applicable",
+      "evidence": []
+    },
+    "sandbox": {
+      "rationale": "The component has no tool execution or external effects.",
+      "status": "not_applicable",
+      "evidence": []
+    },
+    "audit": {
+      "rationale": "The local demonstration has no deployed audit destination.",
+      "status": "not_applicable",
+      "evidence": []
+    }
+  },
+  "operations": {
+    "alerts": {
+      "rationale": "The fixture has no deployed alert destination.",
+      "status": "not_applicable",
+      "evidence": []
+    },
+    "runbook": {
+      "rationale": "The evidence review and recovery steps are documented.",
+      "status": "enforced",
+      "evidence": [
+        "docs/runbooks/classifier.md"
+      ]
+    }
+  },
+  "exceptions": []
+}

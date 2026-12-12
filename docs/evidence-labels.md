@@ -6,7 +6,7 @@ improvements.
 
 | Label | Meaning | Required metadata |
 |---|---|---|
-| `measured` | Reproduced on a declared suite or observed population | Evidence path, population/suite, date |
+| `measured` | Reproduced on a declared suite or observed population | Evidence path and result key, population, date, observed value and unit. Operational settings also name the measurement method. |
 | `illustrative` | Demonstrates mechanics only | Rationale that it is not a recommendation |
 | `recommended_default` | Starting value pending local calibration | Rationale, owner, review condition |
 | `externally_sourced` | Taken from a dated primary source | Source URL and verification date |
@@ -18,7 +18,9 @@ improvements.
   "value": 2500,
   "unit": "ms",
   "basis": "recommended_default",
-  "rationale": "Starting SLO for the reference component; calibrate from user research."
+  "rationale": "Starting SLO for the reference component.",
+  "owner": "support-platform",
+  "review_condition": "Review after the first traffic measurement."
 }
 ```
 
@@ -33,22 +35,27 @@ A blocking metric uses the same convention:
   "basis": "measured",
   "evidence": "case-studies/results/support-answer-generator.json",
   "result_key": "metrics.groundedness",
-  "test_ids": ["test_groundedness_gate"]
+  "test_ids": ["test_answers.AnswerTests.test_groundedness_gate"]
 }
 ```
 
-Blocking metrics must be `measured`; illustrative thresholds cannot pass a gate.
-The suite declares a repository path, SHA-256 digest, shell-free command,
-expected test IDs, population, evaluation date, and result artifact. Every metric
-and slice names its producing tests; the artifact independently maps each
-`result_key` to the same test IDs. `./trust verify` checks the hash and artifact
-metadata, verifies that mapping, resolves `result_key`, compares it with
-`observed`, evaluates the comparator, runs each unique suite command, and rejects
-a gate when a declared test ID was not reported by that successful run.
+For a blocking metric, the verifier resolves the named result, compares it with
+`observed`, checks the threshold and requires a passing outcome for each
+declared test. Each result artifact records a per-component fingerprint.
 
-For other numeric settings, the schema and `./trust lint` require evidence,
-population, and date for `measured`; owner and review condition for
-`recommended_default`; and a dated HTTPS source for `externally_sourced`.
+For an operational setting with `basis: measured`, `value` is the selected
+limit and `observed` is the measured number that informed it. For example, a
+200 ms target can cite an observed p95 of 160 ms. The manifest gives the path
+in `evidence` and a dotted `result_key`. At that key the JSON artifact contains
+an object such as the following.
+
+```json
+{"value": 160, "unit": "ms", "method": "95th percentile", "population": "Synthetic checkout requests", "evaluated_at": "2026-12-11"}
+```
+
+The verifier compares the finite numeric value and all four metadata fields.
+The rationale explains how the owner chose the limit. A runnable example
+measures forward calls per input. [Classifier contract](../case-studies/external/micrograd/trust.yaml)
 
 ## Scope
 

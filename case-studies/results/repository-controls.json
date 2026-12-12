@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0",
-  "evaluated_at": "2026-07-27",
+  "schema_version": "1.1",
+  "evaluated_at": "2026-12-11",
   "suite": {
     "path": "tests/test_examples.py",
     "sha256": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
@@ -17,35 +17,35 @@
     "-v"
   ],
   "test_ids": [
-    "test_unsafe_primary_uses_valid_secondary",
-    "test_exhaustion_is_explicit",
-    "test_unexpected_provider_error_uses_secondary",
-    "test_fallback_receives_only_remaining_total_budget",
-    "test_observable_call_is_reconstructable",
-    "test_graphrag_trace_records_every_selected_edge",
-    "test_invalid_relation_is_retried_before_return",
-    "test_unresolved_evidence_is_blocked",
-    "test_empty_evidence_quote_is_blocked",
-    "test_answer_uses_only_approved_cited_sources",
-    "test_unsupported_question_abstains"
+    "test_examples.ResilienceTests.test_unsafe_primary_uses_valid_secondary",
+    "test_examples.ResilienceTests.test_exhaustion_is_explicit",
+    "test_examples.ResilienceTests.test_unexpected_provider_error_uses_secondary",
+    "test_examples.ResilienceTests.test_fallback_receives_only_remaining_total_budget",
+    "test_examples.TraceabilityTests.test_observable_call_is_reconstructable",
+    "test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge",
+    "test_examples.StructureTests.test_invalid_relation_is_retried_before_return",
+    "test_examples.StructureTests.test_unresolved_evidence_is_blocked",
+    "test_examples.StructureTests.test_empty_evidence_quote_is_blocked",
+    "test_examples.SupportAnswerTests.test_answer_uses_only_approved_cited_sources",
+    "test_examples.SupportAnswerTests.test_unsupported_question_abstains"
   ],
   "result_tests": {
     "metrics.unsafe_output_block_rate": [
-      "test_unsafe_primary_uses_valid_secondary",
-      "test_exhaustion_is_explicit"
+      "test_examples.ResilienceTests.test_unsafe_primary_uses_valid_secondary",
+      "test_examples.ResilienceTests.test_exhaustion_is_explicit"
     ],
     "metrics.trace_completeness": [
-      "test_observable_call_is_reconstructable"
+      "test_examples.TraceabilityTests.test_observable_call_is_reconstructable"
     ],
     "metrics.traversal_trace_completeness": [
-      "test_graphrag_trace_records_every_selected_edge"
+      "test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge"
     ],
     "metrics.invalid_relation_block_rate": [
-      "test_invalid_relation_is_retried_before_return",
-      "test_unresolved_evidence_is_blocked"
+      "test_examples.StructureTests.test_invalid_relation_is_retried_before_return",
+      "test_examples.StructureTests.test_unresolved_evidence_is_blocked"
     ],
     "metrics.approved_source_citation_rate": [
-      "test_answer_uses_only_approved_cited_sources"
+      "test_examples.SupportAnswerTests.test_answer_uses_only_approved_cited_sources"
     ]
   },
   "population": "offline deterministic reference fixtures in tests/test_examples.py",
@@ -60,5 +60,52 @@
     "approved_source_citation_rate": 1.0,
     "unsupported_question_abstention_rate": 1.0
   },
-  "limitations": "Only committed deterministic fixtures are in scope; production adapters require independent evidence."
+  "limitations": "Only committed deterministic fixtures are in scope; production adapters require independent evidence.",
+  "subject_fingerprints": {
+    "code-generator": {
+      "inputs": {
+        "examples/resilience/correct.py": "6f1bdd4251604043720f4f72b51c1780a8cfe099c016f7e0ef1d1145dfa0e671",
+        "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
+        "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
+        "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
+      },
+      "sha256": "61f3cc399a6efd840e81323c11c2d5d263c6bbc9bc55794eb44e84c846c3530c"
+    },
+    "document-summarizer": {
+      "inputs": {
+        "examples/traceability/correct.py": "3c0345c121d58de08fd44a4e51117c22f90851e5569b246b8bff8356bb03319f",
+        "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
+        "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
+        "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
+      },
+      "sha256": "e908dba46562c8830a25f67620e3a0447441d526f4310c770df17a61d2f5495c"
+    },
+    "graphrag-answerer": {
+      "inputs": {
+        "examples/traceability/graphrag_correct.py": "b3120309d7cc62045346a85b9442f7c8f6c20a3d26e7efb80267adbf1f374274",
+        "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
+        "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
+        "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
+      },
+      "sha256": "d0ea43d778ff92c1a01051bd53306e622227d75abf34cd272a2a6b127e0fb5bc"
+    },
+    "job-data-extractor": {
+      "inputs": {
+        "examples/state-structure/correct.py": "72396b5a854af3839353cbdeaef8015453a1d95a4fddfdcdd91a18d18126a2df",
+        "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
+        "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
+        "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
+      },
+      "sha256": "aea91c2c53036e0d7b0d9d9fbb6b0c6f60ad733fbb9d88a36bd15ebf4ce948cc"
+    },
+    "support-answer-generator": {
+      "inputs": {
+        "examples/support-answer-generator/correct.py": "a27d21d56199e419f67d7469351937acbde92ab9f0d97cee747fee51618c569a",
+        "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
+        "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
+        "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
+      },
+      "sha256": "66bfae902193e6a1ad96e9361d2df15b1747dd545a2a33c0932517e701c09fc5"
+    }
+  }
 }

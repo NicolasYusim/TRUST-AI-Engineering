@@ -1,0 +1,18 @@
+[
+  {"id":"t01","text":"My card shows a second debit for one order. Please reverse it.","expected":"billing"},
+  {"id":"t02","text":"The desktop app closes every time I open the export menu.","expected":"technical"},
+  {"id":"t03","text":"My previous phone is gone and I need to restore access to my account.","expected":"account"},
+  {"id":"t04","text":"Tracking hasn't moved since the parcel left the depot.","expected":"shipping"},
+  {"id":"t05","text":"Thanks for reaching out. What should I do next?","expected":"review"},
+  {"id":"t06","text":"I need both a refund and a replacement delivery address.","expected":"review"},
+  {"id":"t07","text":"Please send a corrected VAT invoice for yesterday's purchase.","expected":"billing"},
+  {"id":"t08","text":"The site returns a blank page during every image upload.","expected":"technical"},
+  {"id":"t09","text":"How can I replace the email address tied to my profile?","expected":"account"},
+  {"id":"t10","text":"The courier marked my package delivered but the doorstep is empty.","expected":"shipping"},
+  {"id":"t11","text":"It didn't work. Help.","expected":"review"},
+  {"id":"t12","text":"I can't sign in, and the tracking page also shows that my parcel was returned.","expected":"review"},
+  {"id":"t13","text":"We cancelled last month but our subscription renewed on the statement.","expected":"billing"},
+  {"id":"t14","text":"Does your firm sponsor local sports clubs?","expected":"review"},
+  {"id":"t15","text":"The sync service stops with an invalid cursor after ten records.","expected":"technical"},
+  {"id":"t16","text":"My profile is locked after too many password attempts.","expected":"account"}
+]

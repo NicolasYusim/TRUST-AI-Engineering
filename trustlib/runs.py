@@ -1,0 +1,213 @@
+"""Produce and verify immutable local evaluation runs against a reviewed manifest."""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+
+from .evidence import subject_paths
+from .framework import COMPARATORS, _load_repository_specs, _run_adapter, _verify_exceptions, lint_manifest
+from .schema import load_json_yaml, repository_file, sha256_file
+
+
+def digest(value):
+    encoded = json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def write_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as handle:
+        temp = Path(handle.name)
+        try:
+            json.dump(value, handle, indent=2, allow_nan=False)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def local_file(root, name):
+    if not isinstance(name, str) or Path(name).is_absolute() or ".." in Path(name).parts:
+        raise ValueError(f"expected repository-relative path: {name!r}")
+    path, error = repository_file(root, name)
+    if error:
+        raise ValueError(f"{name}: {error}")
+    return path
+
+
+def specification(root, manifest_path, profile_name=None):
+    path = local_file(root, manifest_path)
+    manifest_path = path.relative_to(root.resolve()).as_posix()
+    manifest = load_json_yaml(path, root)
+    schema, policy, exceptions = _load_repository_specs(root)
+    problems = lint_manifest(path, schema, policy, root=root, exception_schema=exceptions, check_observed=False)
+    if not problems:
+        problems.extend(_verify_exceptions(manifest, policy, root, manifest_path))
+    if problems:
+        raise ValueError("\n".join(problems))
+    generation = manifest["evaluation"].get("generation")
+    if not generation:
+        raise ValueError("component has no evaluation.generation declaration")
+    name = profile_name or generation["default"]
+    profile = generation["profiles"].get(name)
+    if not profile:
+        raise ValueError(f"unknown evaluation profile: {name}")
+    protocol = load_json_yaml(local_file(root, profile["protocol"]), root)
+    if not isinstance(protocol, dict):
+        raise ValueError("evaluation protocol must be an object")
+    suite = manifest["evaluation"]["suite"]
+    dataset = protocol.get("suite_path", suite["path"])
+    command = protocol.get("command", suite["command"])
+    tests = protocol.get("test_ids", suite["test_ids"])
+    if (not isinstance(command, list) or not all(isinstance(s, str) for s in command)
+            or command[:3] not in (["python3", "-m", "unittest"], ["python3", "-m", "pytest"]) or "-c" in command):
+        raise ValueError("protocol requires a supported test runner")
+    if not isinstance(tests, list) or not tests or not all(isinstance(t, str) and t for t in tests) or len(set(tests)) != len(tests):
+        raise ValueError("protocol requires unique test IDs")
+    inputs = protocol.get("inputs", [])
+    if not isinstance(inputs, list) or not all(isinstance(s, str) for s in inputs):
+        raise ValueError("protocol inputs must be relative file paths")
+    default_gates = {}
+    for metric in [*manifest["evaluation"]["blocking_metrics"].values(), *manifest["evaluation"]["slices"]]:
+        key = metric["result_key"]
+        gate = {"comparator": metric["comparator"], "threshold": metric["threshold"]}
+        if key in default_gates and gate != default_gates[key] and "gates" not in protocol:
+            raise ValueError(f"declare distinct protocol result keys for differing thresholds on {key}")
+        default_gates[key] = gate
+    gates = protocol.get("gates", default_gates)
+    if not isinstance(gates, dict) or not gates:
+        raise ValueError("protocol requires blocking metrics")
+    for key, gate in gates.items():
+        if (not isinstance(gate, dict) or gate.get("comparator") not in COMPARATORS
+                or type(gate.get("threshold")) not in (float, int) or not math.isfinite(gate["threshold"])):
+            raise ValueError(f"invalid predeclared gate: {key}")
+    files = subject_paths(manifest) | {profile["producer"], profile["protocol"], dataset, *inputs}
+    policy_dir = ".trust/" if (root / ".trust/config.json").is_file() else ""
+    files.add(policy_dir + "policies/risk-tiers.yaml")
+    hashes = {f: sha256_file(local_file(root, f)) for f in sorted(files)}
+    return {"component": manifest["component"], "manifest": manifest_path, "contract_digest": digest(manifest),
+            "profile_name": name, "profile": profile["configuration"], "producer": profile["producer"],
+            "protocol": protocol, "suite_path": dataset, "subject_inputs": hashes, "subject_fingerprint": digest(hashes),
+            "command": command, "test_ids": tests, "gates": gates}
+
+
+def decision(spec, evidence, outcomes):
+    if not isinstance(outcomes, dict):
+        raise ValueError("invalid test outcomes")
+    if not isinstance(evidence, dict) or not isinstance(evidence.get("values"), dict):
+        raise ValueError("producer did not report a metrics mapping")
+    failed = []
+    for key, gate in spec["gates"].items():
+        actual = evidence["values"].get(key)
+        if type(actual) not in (int, float) or not math.isfinite(actual):
+            raise ValueError(f"missing or invalid observation: {key}")
+        if not COMPARATORS[gate["comparator"]](actual, gate["threshold"]):
+            failed.append(f"{key}: {actual} does not satisfy {gate['comparator']} {gate['threshold']}")
+    for test in spec["test_ids"]:
+        if outcomes.get(test) != "passed":
+            failed.append(f"{test}: {outcomes.get(test, 'missing')}")
+    return failed
+
+
+def finish(record):
+    record["finished_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
+    record["sha256"] = digest(record)
+    return record
+
+
+def generate(root, manifest_path, name=None):
+    spec = specification(root, manifest_path, name)
+    run_id = str(uuid.uuid4())
+    directory = root / ".trust/runs" / run_id
+    directory.mkdir(parents=True, exist_ok=False)
+    record = {"schema_version": "1.0", "run_id": run_id, "started_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+              "status": "incomplete", "spec": spec}
+    path = directory / "run.json"
+    write_json(path, record)  # Durable even after abrupt termination.
+    try:
+        with tempfile.TemporaryDirectory(prefix="trust-evaluation-") as work:
+            checkout = Path(work) / "inputs"
+            for relative, expected in spec["subject_inputs"].items():
+                target = checkout / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(local_file(root, relative), target)
+                if sha256_file(target) != expected:
+                    raise ValueError(f"input changed while preparing the run: {relative}")
+            producer = local_file(checkout, spec["producer"])
+            request = {**spec, "run_id": run_id, "root": str(checkout)}
+            proc = subprocess.run([sys.executable, str(producer)], cwd=work, input=json.dumps(request),
+                                  capture_output=True, text=True, timeout=900)
+            if proc.returncode:
+                raise ValueError(f"evaluation producer failed ({proc.returncode}): {proc.stderr.strip()[:1500]}")
+            evidence = json.loads(proc.stdout)
+            decision(spec, evidence, {})  # Validate observations before starting contract tests.
+            # Published Codex evidence identifies the adapter without fingerprinting its host.
+            adapter = evidence.get("adapter")
+            if isinstance(adapter, str) and adapter.startswith("codex-cli "):
+                evidence["adapter"] = "codex-cli"
+            evidence_path = Path(work) / "observed.json"
+            write_json(evidence_path, evidence)
+            outcomes, errors = _run_adapter(tuple(spec["command"]), checkout,
+                                            env={**os.environ, "TRUST_EVAL_RESULT": str(evidence_path)})
+            for relative, expected in spec["subject_inputs"].items():
+                if sha256_file(local_file(checkout, relative)) != expected:
+                    raise ValueError(f"evaluation changed its input: {relative}")
+            if load_json_yaml(evidence_path, checkout) != evidence or specification(root, manifest_path, name) != spec:
+                raise ValueError("inputs or observations changed during evaluation")
+            if errors and not outcomes:
+                raise ValueError("evaluation runner did not complete: " + "; ".join(errors))
+            failures = decision(spec, evidence, outcomes) + errors
+            record.update(evidence=evidence, outcomes=outcomes, runner_errors=errors, failures=failures,
+                          status="failed" if failures else "passed")
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        record["error"] = str(exc)
+    write_json(path, finish(record))
+    return record
+
+
+def read_run(root, run_id):
+    if not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", run_id):
+        raise ValueError("invalid run ID")
+    local = root / ".trust/runs" / run_id / "run.json"
+    path = local if local.exists() else root / "case-studies/runs" / (run_id + ".json")
+    record = load_json_yaml(path, root)
+    if not isinstance(record, dict) or record.get("run_id") != run_id:
+        raise ValueError("run identity mismatch")
+    if record.get("status") == "incomplete":
+        raise ValueError(f"incomplete run {run_id}: {record.get('error', 'no completed record')}")
+    if (record.get("status") not in {"passed", "failed"} or not isinstance(record.get("spec"), dict)
+            or not isinstance(record.get("runner_errors"), list) or not isinstance(record.get("failures"), list)):
+        raise ValueError("invalid completed run record")
+    checksum = record.pop("sha256", None)
+    if checksum != digest(record):
+        raise ValueError("run record digest differs")
+    record["sha256"] = checksum
+    return record
+
+
+def verify_run(root, manifest_path, run_id):
+    record = read_run(root, run_id)
+    spec = specification(root, manifest_path, record["spec"]["profile_name"])
+    if record["spec"] != spec:
+        raise ValueError("run belongs to a different or stale configuration")
+    failures = decision(spec, record["evidence"], record["outcomes"]) + record["runner_errors"]
+    if record["status"] != ("failed" if failures else "passed") or failures != record["failures"]:
+        raise ValueError("recorded decision differs from verified evidence")
+    return record

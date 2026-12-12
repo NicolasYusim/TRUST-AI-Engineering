@@ -1,0 +1,36 @@
+# Ticket routing with revocable evidence
+
+The SQLite adapter controls one effect, changing a local ticket's queue. Embed `trustlib.runtime.TicketRuntime` in a trusted application. The host authenticates the actor and protects the database, deployment checkout and run archive. Keep the reviewed files fixed for the duration of an operation. Policy and revocation updates go through the controller. Its SQLite transaction serializes those updates with the local ticket write.
+
+```sh
+trust runtime demo components/support-ticket-triage/trust.yaml
+```
+
+The demo generates two offline evaluations, creates a temporary database, revokes the first claim before execution and verifies that the ticket stays in intake. It issues a permit from the second run, commits the transfer, drops the caller's reply and opens a fresh connection. Reconciliation reads the original receipt. Repeating the operation returns that receipt. The log contains one effect.
+
+## Integration
+
+```python
+from pathlib import Path
+from trustlib.runtime import TicketRuntime
+
+controller = TicketRuntime(Path("tickets.sqlite3"), Path.cwd())
+manifest = "components/support-ticket-triage/trust.yaml"
+try:
+    # Operator actions
+    controller.add_ticket("demo", "T1", "intake")
+    controller.grant("router", "demo", "billing", manifest, "offline")
+    revision = controller.register(manifest, verified_run_id)
+    permit = controller.permit(revision, "router", "demo", "T1", "billing")
+
+    # The host supplies the authenticated identity.
+    receipt = controller.execute(permit, "router", "demo", "T1", "billing", "request-42")
+finally:
+    controller.close()
+```
+
+A claim keeps the verified revision, run digest and complete evaluation configuration digest. Revocation retains this history and records an operator reason. Re-registering the same run returns the same revision. A superseding evaluation gets its own revision and permit.
+
+At execution, the controller checks the current grant version, tenant, actor, resource, parameters, expiry and claim applicability in a write transaction. It commits the queue change, permit consumption, receipt and audit event together. Reissuing an operator grant invalidates permits tied to its previous version. The operation key is scoped to actor and tenant and bound to its permit and payload.
+
+Following a lost reply, `reconcile(actor, tenant, key)` returns `confirmed` with the receipt, `absent` after a successful read with no row, or `outcome_unknown` if the store cannot be read. An unknown outcome calls for another reconciliation. Remote services would need an adapter with their own idempotency and reconciliation mechanisms.

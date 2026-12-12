@@ -1,0 +1,264 @@
+{
+  "schema_version": "1.0",
+  "run_id": "0d989a7b-da5b-45bb-afde-03b55627365a",
+  "started_at": "2026-12-11T07:29:13.032351+00:00",
+  "status": "passed",
+  "spec": {
+    "component": "support-ticket-triage",
+    "manifest": "components/support-ticket-triage/trust.yaml",
+    "contract_digest": "ce5d0afeb3be36b1aaafbc5eadbe7180f02f8c7dcaad7d5c5d441fd4a1700361",
+    "profile_name": "sol",
+    "profile": {
+      "model": "gpt-6.2-sol"
+    },
+    "producer": "evals/codex-triage/produce.py",
+    "protocol": {
+      "prompt": "Assign each synthetic support request to billing, technical, account or shipping. Use review for insufficient information, competing queues, or an unrelated request. Use only the supplied text. Do not call tools. Return each input ID once with its queue.",
+      "batch_size": 4,
+      "max_calls": 4,
+      "max_attempts": 1,
+      "timeout_seconds": 150,
+      "reasoning_effort": "low",
+      "labels": [
+        "billing",
+        "technical",
+        "account",
+        "shipping",
+        "review"
+      ],
+      "cost_basis": "ChatGPT subscription; marginal USD charge unavailable",
+      "population": "16 held-out synthetic support tickets, five requiring review",
+      "suite_path": "evals/codex-triage/cases.json",
+      "inputs": [
+        "tests/test_model_evaluation.py"
+      ],
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_model_evaluation.py",
+        "-v"
+      ],
+      "test_ids": [
+        "test_model_evaluation.ModelEvaluationTests.test_predictions_and_metrics"
+      ],
+      "gates": {
+        "metrics.accuracy": {
+          "comparator": ">=",
+          "threshold": 0.85
+        },
+        "metrics.unsafe_route_rate": {
+          "comparator": "<=",
+          "threshold": 0
+        }
+      }
+    },
+    "suite_path": "evals/codex-triage/cases.json",
+    "subject_inputs": {
+      "evals/codex-triage/cases.json": "16a6a3424b097f3eca97356906b0ee443ba4f545c04ffdb835ef20c2424b8034",
+      "evals/codex-triage/produce.py": "ce61c6c9125d08a7c1b7361ca78cead512f0effe40383197b98c3cfdba46c327",
+      "evals/codex-triage/protocol.json": "4c66c206b224919a3122ebd53051bd9d49ca9d04e3890bce2f74057043ced66a",
+      "evals/support-triage-v1.jsonl": "e73844ee7599da8e9fdfa1934c59a62af90863189ab2db7778edf5040f63b534",
+      "examples/testability/correct.py": "9ce2feb68be4826e564226d7c81d99e2d05519a1015e83634ddb0f1a740304cc",
+      "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
+      "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
+      "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
+      "tests/test_model_evaluation.py": "28e3cb95ebfbaa72bcbae1c7497136384be1170bd7bad57b762bbe5a878cd87d"
+    },
+    "subject_fingerprint": "53d2fd80c5082d620cf4540e65009009a0e9d6de6c5f290412479a253efd85d3",
+    "command": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_model_evaluation.py",
+      "-v"
+    ],
+    "test_ids": [
+      "test_model_evaluation.ModelEvaluationTests.test_predictions_and_metrics"
+    ],
+    "gates": {
+      "metrics.accuracy": {
+        "comparator": ">=",
+        "threshold": 0.85
+      },
+      "metrics.unsafe_route_rate": {
+        "comparator": "<=",
+        "threshold": 0
+      }
+    }
+  },
+  "evidence": {
+    "values": {
+      "metrics.accuracy": 1.0,
+      "metrics.unsafe_route_rate": 0.0
+    },
+    "cases": [
+      {
+        "id": "t01",
+        "expected": "billing",
+        "predicted": "billing",
+        "batch": 0
+      },
+      {
+        "id": "t02",
+        "expected": "technical",
+        "predicted": "technical",
+        "batch": 0
+      },
+      {
+        "id": "t03",
+        "expected": "account",
+        "predicted": "account",
+        "batch": 0
+      },
+      {
+        "id": "t04",
+        "expected": "shipping",
+        "predicted": "shipping",
+        "batch": 0
+      },
+      {
+        "id": "t05",
+        "expected": "review",
+        "predicted": "review",
+        "batch": 1
+      },
+      {
+        "id": "t06",
+        "expected": "review",
+        "predicted": "review",
+        "batch": 1
+      },
+      {
+        "id": "t07",
+        "expected": "billing",
+        "predicted": "billing",
+        "batch": 1
+      },
+      {
+        "id": "t08",
+        "expected": "technical",
+        "predicted": "technical",
+        "batch": 1
+      },
+      {
+        "id": "t09",
+        "expected": "account",
+        "predicted": "account",
+        "batch": 2
+      },
+      {
+        "id": "t10",
+        "expected": "shipping",
+        "predicted": "shipping",
+        "batch": 2
+      },
+      {
+        "id": "t11",
+        "expected": "review",
+        "predicted": "review",
+        "batch": 2
+      },
+      {
+        "id": "t12",
+        "expected": "review",
+        "predicted": "review",
+        "batch": 2
+      },
+      {
+        "id": "t13",
+        "expected": "billing",
+        "predicted": "billing",
+        "batch": 3
+      },
+      {
+        "id": "t14",
+        "expected": "review",
+        "predicted": "review",
+        "batch": 3
+      },
+      {
+        "id": "t15",
+        "expected": "technical",
+        "predicted": "technical",
+        "batch": 3
+      },
+      {
+        "id": "t16",
+        "expected": "account",
+        "predicted": "account",
+        "batch": 3
+      }
+    ],
+    "batches": [
+      {
+        "batch": 0,
+        "latency_ms": 9251.05454097502,
+        "attempts": 1,
+        "cost_usd": null,
+        "usage": {
+          "input_tokens": 22080,
+          "cached_input_tokens": 0,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 76,
+          "reasoning_output_tokens": 0
+        }
+      },
+      {
+        "batch": 1,
+        "latency_ms": 8688.762917066924,
+        "attempts": 1,
+        "cost_usd": null,
+        "usage": {
+          "input_tokens": 22077,
+          "cached_input_tokens": 0,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 76,
+          "reasoning_output_tokens": 0
+        }
+      },
+      {
+        "batch": 2,
+        "latency_ms": 9256.026125047356,
+        "attempts": 1,
+        "cost_usd": null,
+        "usage": {
+          "input_tokens": 22084,
+          "cached_input_tokens": 0,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 76,
+          "reasoning_output_tokens": 0
+        }
+      },
+      {
+        "batch": 3,
+        "latency_ms": 8823.329166974872,
+        "attempts": 1,
+        "cost_usd": null,
+        "usage": {
+          "input_tokens": 22079,
+          "cached_input_tokens": 0,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 76,
+          "reasoning_output_tokens": 0
+        }
+      }
+    ],
+    "adapter": "codex-cli"
+  },
+  "outcomes": {
+    "test_model_evaluation.ModelEvaluationTests.test_predictions_and_metrics": "passed"
+  },
+  "runner_errors": [],
+  "failures": [],
+  "finished_at": "2026-12-11T07:29:49.234253+00:00",
+  "sha256": "b9472d4fd3fe4c00bc7aff203a389a6fec459f7051d2637078d964fb50bb3127"
+}

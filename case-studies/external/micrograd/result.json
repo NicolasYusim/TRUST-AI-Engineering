@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.1",
+  "suite": {
+    "path": "tests/test_classifier.py",
+    "sha256": "e726e342a332ccd34deda52b7ee2b8f70eb6426ef37c736e9306452d40957720"
+  },
+  "command": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-p",
+    "test_classifier.py",
+    "-v"
+  ],
+  "evaluated_at": "2026-12-11",
+  "test_ids": [
+    "test_classifier.ClassifierTests.test_classification",
+    "test_classifier.ClassifierTests.test_tie_goes_to_review"
+  ],
+  "population": "Four synthetic two-feature inputs, including a tie.",
+  "metrics": {
+    "accuracy": 1.0
+  },
+  "observations": {
+    "attempts": {
+      "value": 1,
+      "unit": "attempts",
+      "method": "Maximum forward calls counted per labeled input.",
+      "population": "Four synthetic two-feature inputs, including a tie.",
+      "evaluated_at": "2026-12-11"
+    }
+  },
+  "result_tests": {
+    "metrics.accuracy": [
+      "test_classifier.ClassifierTests.test_classification"
+    ]
+  },
+  "subject_fingerprints": {
+    "classifier": {
+      "inputs": {
+        ".trust/policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
+        "classifier.py": "96f3bc503717975ffea53fa5958a5abdcf3b9e191987d8fb76ecf3becbdceffb",
+        "evaluation.py": "0f81c28db573461a927f99c84a8b57d22620e64ff7506dbb8f4de3473db0bebc",
+        "micrograd/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "micrograd/engine.py": "95f19fa3734458d868e067d770f0773027763a2f654900bfbc1df8c5413acf84",
+        "micrograd/nn.py": "f54453501abc4fd38ae724a8b378d6a5d23bfdd0a49c77e619b95f86ad16594d",
+        "model.json": "a7a1f1ee62232a0869070d535314090594757e48c8c06eb055b36c30af51930e",
+        "tests/test_classifier.py": "e726e342a332ccd34deda52b7ee2b8f70eb6426ef37c736e9306452d40957720"
+      },
+      "sha256": "62d95cc44a3a2a3ee03ce33d8edf8241e2f5bb6c414dcae6710e4459b59a497b"
+    }
+  }
+}

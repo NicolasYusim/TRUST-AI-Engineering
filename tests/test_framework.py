@@ -189,7 +189,7 @@ class FrameworkTests(unittest.TestCase):
         source = self.load_manifest("support-answer-generator")
         source["evaluation"]["blocking_metrics"][
             "approved_source_citation_rate"
-        ]["test_ids"] = ["test_phantom_metric"]
+        ]["test_ids"] = ["test_examples.SupportAnswerTests.test_phantom_metric"]
         errors = self.lint_mutation("support-answer-generator", source)
         self.assertTrue(
             any("not declared by the suite" in error for error in errors),
@@ -200,7 +200,7 @@ class FrameworkTests(unittest.TestCase):
         source = self.load_manifest("support-answer-generator")
         source["evaluation"]["blocking_metrics"][
             "approved_source_citation_rate"
-        ]["test_ids"] = ["test_unsupported_question_abstains"]
+        ]["test_ids"] = ["test_examples.SupportAnswerTests.test_unsupported_question_abstains"]
         errors = self.verify_mutation("support-answer-generator", source)
         self.assertTrue(
             any("must equal" in error and "result_tests" in error for error in errors),
@@ -220,7 +220,7 @@ class FrameworkTests(unittest.TestCase):
             )
         self.assertEqual(1, commands)
         self.assertTrue(
-            any("did not report required test" in error for error in errors),
+            any("missing; expected passed" in error for error in errors),
             errors,
         )
 

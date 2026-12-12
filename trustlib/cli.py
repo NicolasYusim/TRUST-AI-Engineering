@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime as dt
 import json
 import re
@@ -13,6 +14,9 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from .evidence import subject_paths
+from .reporting import issue, as_sarif, check_output_target
+from .runs import generate, verify_run, write_json
 from .framework import (
     ALL_CONTROL_PATHS,
     ROOT,
@@ -22,11 +26,15 @@ from .framework import (
     registry_errors,
     run_lint,
     run_verify,
+    verify_components,
+    _run_adapter,
+    _saved_paths,
 )
 from .schema import dotted_get, load_json_yaml, sha256_file
 
 
 CONFIG_VERSION = "1.0"
+LEGACY_SCHEMA_SHA256 = "9b4d4c47060625cc06ed1520fec17788a1f3410902e140383847f48cea17a6c9"
 SPEC_FILES = (
     "schema/trust.schema.json",
     "schema/exception.schema.json",
@@ -86,12 +94,18 @@ def _init_project(root: Path) -> int:
         print(str(exc), file=sys.stderr)
         return 2
 
+    upgrades: set[str] = set()
+    previous_schema = None
     conflicts: list[str] = []
     for relative in SPEC_FILES:
         source = specs_root / relative
         target = root / ".trust" / relative
         if target.exists() and target.read_bytes() != source.read_bytes():
-            conflicts.append(str(target.relative_to(root)))
+            if relative == "schema/trust.schema.json" and sha256_file(target) in (LEGACY_SCHEMA_SHA256, "9247bff007a499fb574b9d5775be73f5a57f995eff4f6b181f44f4bffe11884b"):
+                previous_schema = "0.1.0" if sha256_file(target) == LEGACY_SCHEMA_SHA256 else "0.2.0 preview"
+                upgrades.add(relative)
+            else:
+                conflicts.append(str(target.relative_to(root)))
     if conflicts:
         print("Unable to initialize: these T.R.U.S.T. files contain local changes:")
         for relative in conflicts:
@@ -103,7 +117,7 @@ def _init_project(root: Path) -> int:
         source = specs_root / relative
         target = root / ".trust" / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        if not target.exists():
+        if not target.exists() or relative in upgrades:
             shutil.copyfile(source, target)
 
     config_path = root / ".trust/config.json"
@@ -126,6 +140,8 @@ def _init_project(root: Path) -> int:
     ):
         (root / relative).mkdir(parents=True, exist_ok=True)
 
+    if upgrades:
+        print(f"Updated the unmodified {previous_schema} component schema; use manifest format 2.1.")
     if already_initialized:
         print(f"T.R.U.S.T. is already initialized in {root}")
     else:
@@ -189,19 +205,20 @@ def _matching_tests(root: Path, component: str, sources: list[Path]) -> list[Pat
     return matches
 
 
-def _test_ids(path: Path | None, component: str) -> list[str]:
-    if path is not None:
-        try:
-            found = re.findall(
-                r"^\s*def\s+(test_[A-Za-z0-9_]+)\s*\(",
-                path.read_text(encoding="utf-8"),
-                flags=re.MULTILINE,
-            )
-        except (OSError, UnicodeDecodeError):
-            found = []
-        if found:
-            return list(dict.fromkeys(found))
-    return [f"test_{component.replace('-', '_')}_trust_contract"]
+def _test_ids(path: Path, tests_root: Path, component: str) -> list[str]:
+    module = ".".join(path.relative_to(tests_root).with_suffix("").parts)
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, SyntaxError):
+        tree = ast.Module(body=[], type_ignores=[])
+    found = []
+    for cls in tree.body:
+        if not isinstance(cls, ast.ClassDef):
+            continue
+        for method in cls.body:
+            if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)) and method.name.startswith("test"):
+                found.append(f"{module}.{cls.name}.{method.name}")
+    return found or [f"{module}.ContractTests.test_{component.replace('-', '_')}_contract"]
 
 
 def _unsupported() -> dict[str, Any]:
@@ -262,7 +279,7 @@ def _draft_manifest(
     )
 
     return {
-        "schema_version": "2.0",
+        "schema_version": "2.1",
         "lifecycle": "draft",
         "component": component,
         "description": f"Generated assurance draft for the {component} AI component.",
@@ -422,6 +439,7 @@ def _add_component(
     raw_path: str,
     requested_name: str | None,
     owner: str,
+    runner: str = "unittest",
 ) -> int:
     if not _initialized(root):
         print(f"No T.R.U.S.T. project found in {root}.")
@@ -475,8 +493,19 @@ def _add_component(
         ),
         _repository_path(suite_path, root),
         suite_hash,
-        _test_ids(suite_path if suite_path.is_file() else None, component),
+        _test_ids(suite_path, root / "tests", component),
     )
+    if runner == "pytest":
+        targets = manifest["implementation"]["tests"]
+        command = ["python3", "-m", "pytest", *targets]
+        if tests:
+            ids, problems = _run_adapter(tuple([*command, "--collect-only", "-q"]), root, collect=True)
+            if problems or not ids:
+                _print_errors(problems or ["pytest collected no tests"])
+                return 1
+        else:
+            ids = [f"{targets[0]}::test_{component.replace('-', '_')}_contract"]
+        manifest["evaluation"]["suite"].update(command=command, test_ids=ids)
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
         json.dumps(manifest, indent=2) + "\n",
@@ -531,6 +560,8 @@ def _verified_control_count(manifest: dict[str, Any]) -> int:
 
 def _actionable_error(error: str, label: str) -> str:
     detail = error.removeprefix(f"{label}: ").replace("$.", "")
+    if "changed during evaluation" in detail:
+        return detail
     if "evaluation.suite.sha256" in detail:
         return "evaluation suite hash is stale; update the hash and result artifact"
     if "exception is expired" in detail:
@@ -546,15 +577,9 @@ def _actionable_error(error: str, label: str) -> str:
             "evaluation suite failed; run its declared command locally and fix "
             "the test"
         )
-    if "did not report required test" in detail:
-        return (
-            "evaluation command did not report a required test ID; update the "
-            "suite mapping"
-        )
     if "evidence contains" in detail and ".observed" in detail:
         return (
-            "declared metric differs from the result artifact; regenerate or "
-            "correct the evidence"
+            f"declared metric differs from the result artifact: {detail}"
         )
     if "tier/policy requires enforced or exception" in detail:
         control = detail.split(".status", 1)[0]
@@ -629,9 +654,10 @@ def _print_component_failure(
         print(f"✗ {component}: {action}")
 
 
-def _check_project(root: Path) -> int:
+def _check_project(root: Path, report: dict) -> int:
     paths = manifest_paths(root)
     if not paths:
+        report["findings"].append(issue(root, None, None, "No AI components found", "TRUST.Inventory"))
         print("✗ No AI components found")
         print("Run: trust add path/to/ai-component")
         print("\nTRUST check failed")
@@ -639,23 +665,15 @@ def _check_project(root: Path) -> int:
 
     print(f"✓ {len(paths)} AI {_plural(len(paths), 'component')} found")
     verified_controls = 0
-    suites = 0
+    suites, findings = verify_components(paths, root, allow_partial=True, records=report["components"])
+    report["commands_run"] = suites
     failed = False
-    for path in paths:
+    for path, errors in findings.items():
         relative = _repository_path(path, root)
         component = path.parent.name
         manifest = _manifest_value(path, root)
-        _, lint_errors = run_lint([relative], root=root)
-        errors = list(lint_errors)
-        commands = 0
-        if not errors:
-            _, commands, verify_errors = run_verify(
-                [relative],
-                root=root,
-                skip_lint=True,
-            )
-            errors.extend(verify_errors)
         if errors:
+            report["findings"].extend(issue(root, relative, component, e, "TRUST.Contract") for e in errors)
             failed = True
             _print_component_failure(
                 component,
@@ -666,35 +684,42 @@ def _check_project(root: Path) -> int:
             )
         elif manifest is not None:
             verified_controls += _verified_control_count(manifest)
-            suites += commands
 
     if verified_controls:
         print(
             f"✓ {verified_controls} verified "
             f"{_plural(verified_controls, 'control')}"
         )
-    if suites:
+    if suites and not failed:
         print(f"✓ {suites} evaluation {_plural(suites, 'suite')} passed")
     print(f"\nTRUST check {'failed' if failed else 'passed'}")
     return 1 if failed else 0
 
 
-def _check_framework(root: Path) -> int:
-    count, lint_errors = run_lint(root=root)
-    errors = list(lint_errors)
-    commands = 0
-    if not errors:
-        _, commands, verify_errors = run_verify(root=root, skip_lint=True)
-        errors.extend(verify_errors)
-    errors.extend(registry_errors(root))
-    errors.extend(docs_errors(root))
-    if not lint_errors:
+def _check_framework(root: Path, report: dict) -> int:
+    paths = manifest_paths(root)
+    count = len(paths)
+    commands, grouped = verify_components(paths, root, records=report["components"])
+    report["commands_run"] = commands
+    errors = []
+    for path, problems in grouped.items():
+        errors.extend(problems)
+        report["findings"].extend(issue(root, _repository_path(path, root), path.parent.name,
+                                         e, "TRUST.Contract") for e in problems)
+    extra = [(e, "TRUST.Registry", "registry/models.yaml") for e in registry_errors(root)]
+    extra.extend((e, "TRUST.Documentation", None) for e in docs_errors(root))
+    if not paths:
+        extra.append(("no component manifests found", "TRUST.Inventory", None))
+    if paths and not errors:
         snapshot = root / "reports/coverage.md"
-        if (
-            not snapshot.exists()
-            or snapshot.read_text(encoding="utf-8") != coverage_markdown(root)
-        ):
-            errors.append("reports/coverage.md: snapshot differs from trust coverage")
+        if not snapshot.is_file() or snapshot.read_text(encoding="utf-8") != coverage_markdown(root):
+            extra.append(("reports/coverage.md: snapshot differs from trust coverage", "TRUST.Coverage", "reports/coverage.md"))
+    for message, rule, file in extra:
+        first = message.split(": ", 1)[0]
+        if not file and (root / first).is_file():
+            file = first
+        errors.append(message)
+        report["findings"].append(issue(root, file, None, message, rule))
     if errors:
         _print_errors(errors)
         return 1
@@ -720,6 +745,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="create an evidence-safe draft manifest for an AI component",
     )
     add_parser.add_argument("path")
+    add_parser.add_argument("--runner", choices=("unittest", "pytest"), default="unittest")
     add_parser.add_argument("--name")
     add_parser.add_argument("--owner", default="unassigned-owner")
 
@@ -741,9 +767,23 @@ def build_parser() -> argparse.ArgumentParser:
         "registry", help="validate model registry"
     )
     registry_parser.add_argument("action", choices=["lint"])
-    subparsers.add_parser(
+    check_parser = subparsers.add_parser(
         "check", help="verify component claims and return a repository decision"
     )
+    check_parser.add_argument("--json-out", type=Path)
+    check_parser.add_argument("--sarif-out", type=Path)
+    verify_parser.add_argument("--run-id")
+    evaluation = subparsers.add_parser("eval").add_subparsers(dest="operation", required=True)
+    run = evaluation.add_parser("run", help="produce an immutable evaluation run")
+    run.add_argument("manifest")
+    run.add_argument("--profile")
+    runtime = subparsers.add_parser("runtime").add_subparsers(dest="operation", required=True)
+    demo = runtime.add_parser("demo", help="exercise SQLite permit revocation and lost-response recovery")
+    demo.add_argument("manifest")
+    demo.add_argument("--profile", default="offline")
+    compare = subparsers.add_parser("compare", help="compare outcomes from two completed evaluation runs")
+    compare.add_argument("left")
+    compare.add_argument("right")
     return parser
 
 
@@ -754,12 +794,34 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "init":
         return _init_project(root)
     if args.command == "add":
-        return _add_component(root, args.path, args.name, args.owner)
+        return _add_component(root, args.path, args.name, args.owner, args.runner)
     if not _initialized(root):
         print(f"No T.R.U.S.T. project found in {root}.")
         print("Run: trust init")
         return 2
 
+    if args.command in ("eval", "compare", "runtime") or (args.command == "verify" and args.run_id):
+        try:
+            if args.command == "runtime":
+                from .runtime import demonstration
+                print(json.dumps(demonstration(root, args.manifest, args.profile), indent=2))
+                return 0
+            if args.command == "compare":
+                from .comparison import compare_runs
+                print(json.dumps(compare_runs(root, args.left, args.right), indent=2))
+                return 0
+            if args.command == "eval":
+                record = generate(root, args.manifest, args.profile)
+            else:
+                if len(args.paths) != 1:
+                    raise ValueError("verify --run-id requires exactly one manifest")
+                record = verify_run(root, args.paths[0], args.run_id)
+            print(f"{record['run_id']} {record['status']}")
+            _print_errors(record.get("failures", []) or ([record["error"]] if record.get("error") else []))
+            return 0 if record["status"] == "passed" else 1
+        except (ValueError, OSError, KeyError) as exc:
+            _print_errors([str(exc)])
+            return 1
     if args.command == "lint":
         count, errors = run_lint(args.paths, root=root)
         if errors:
@@ -822,7 +884,43 @@ def main(argv: list[str] | None = None) -> int:
         print("OK: model registry")
         return 0
     if args.command == "check":
-        if _framework_repository(root):
-            return _check_framework(root)
-        return _check_project(root)
+        targets = {path.resolve() for path in (args.json_out, args.sarif_out) if path}
+        try:
+            if args.json_out and args.sarif_out and len(targets) == 1:
+                raise ValueError("JSON and SARIF require different output paths")
+            check_output_target(args.json_out, "json")
+            check_output_target(args.sarif_out, "sarif")
+            for path in manifest_paths(root) if targets else ():
+                manifest = _manifest_value(path, root)
+                inputs = {path}
+                try:
+                    inputs.update((root / f).resolve() for f in _saved_paths(manifest) | subject_paths(manifest))
+                except (KeyError, TypeError, AttributeError):
+                    pass  # The verifier reports malformed manifests.
+                if inputs & targets:
+                    raise ValueError("report destination overlaps a component input or evidence file")
+        except (OSError, ValueError) as exc:
+            _print_errors([str(exc)])
+            return 2
+        report = {"schema_version": "1.0", "tool": "T.R.U.S.T.", "root": str(root), "components": {}, "findings": [], "commands_run": 0}
+        check = _check_framework if _framework_repository(root) else _check_project
+        code = check(root, report)
+        report["decision"] = "passed" if code == 0 else "failed"
+        failed = {i["component"] for i in report["findings"]}
+        for component in report["components"].values():
+            if component["component"] in failed:
+                component["decision"] = "failed"
+            elif component["required_tests"] and all(status == "passed" for status in component["required_tests"].values()):
+                component["decision"] = "passed"
+            else:
+                component["decision"] = "not_run"
+        try:
+            if args.json_out:
+                write_json(args.json_out, report)
+            if args.sarif_out:
+                write_json(args.sarif_out, as_sarif(report))
+        except (OSError, ValueError) as exc:
+            _print_errors([str(exc)])
+            return 2
+        return code
     return 2

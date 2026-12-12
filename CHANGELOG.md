@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## [0.2.0] - 2026-12-11
+
+- Require a passing unittest outcome for each fully qualified required ID. Shared suite commands run once across external components.
+- Check the saved evidence and declared inputs again after all suite commands finish. Report affected components and changed files in the same invocation.
+- Bind measured operational settings to typed observations, units, methods, populations and dates.
+- Bind each result to the SHA-256 fingerprints of its component code, tests, suite and declared dependencies.
+- Upgrade the bundled manifest schema to 2.1 and the evaluation artifact to 1.1. [Migration guide](docs/migration-0.2.md)
+- Run repository checks and an installed-wheel replay on Python 3.10 and 3.13 in CI. [Pinned micrograd example](case-studies/external/micrograd/README.md)
+
+- Add optional pytest collection and per-phase outcome verification, versioned JSON decisions and SARIF 2.1.0 output.
+- Add isolated evaluation runs, offline verification by run ID and paired model comparisons. Two archived Codex runs cover 16 held-out triage cases.
+- Add a transactional SQLite ticket adapter with revocable claim revisions, scoped permits, idempotency and receipt reconciliation.
+
 ## [0.1.0] - 2026-08-09
 
 ### Product positioning and adoption path

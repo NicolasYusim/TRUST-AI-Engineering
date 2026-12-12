@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0",
+  "schema_version": "2.1",
   "component": "support-ticket-triage",
   "description": "Evaluates a versioned rule candidate for advisory support routing.",
   "owner": "support-quality",
@@ -14,7 +14,8 @@
   },
   "implementation": {
     "code": ["examples/testability/correct.py"],
-    "tests": ["tests/test_examples.py"]
+    "tests": ["tests/test_examples.py"],
+    "dependencies": ["tests/helpers.py", "policies/risk-tiers.yaml"]
   },
   "data": {
     "classification": "internal",
@@ -148,13 +149,39 @@
     }
   },
   "evaluation": {
+    "generation": {
+      "default": "offline",
+      "profiles": {
+        "offline": {
+          "producer": "evals/triage-evaluation.py",
+          "protocol": "evals/triage-protocol.json",
+          "configuration": {
+            "model": "candidate-v2"
+          }
+        },
+        "sol": {
+          "producer": "evals/codex-triage/produce.py",
+          "protocol": "evals/codex-triage/protocol.json",
+          "configuration": {
+            "model": "gpt-6.2-sol"
+          }
+        },
+        "astra": {
+          "producer": "evals/codex-triage/produce.py",
+          "protocol": "evals/codex-triage/protocol.json",
+          "configuration": {
+            "model": "gpt-6.2-astra"
+          }
+        }
+      }
+    },
     "suite": {
       "path": "evals/support-triage-v1.jsonl",
       "sha256": "e73844ee7599da8e9fdfa1934c59a62af90863189ab2db7778edf5040f63b534",
       "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_examples.py", "-v"],
-      "test_ids": ["test_candidate_passes_predeclared_gate", "test_unknown_abstains"],
+      "test_ids": ["test_examples.TestabilityTests.test_candidate_passes_predeclared_gate", "test_examples.TestabilityTests.test_unknown_abstains"],
       "population": "committed synthetic support-triage cases in evals/support-triage-v1.jsonl",
-      "evaluated_at": "2026-07-27",
+      "evaluated_at": "2026-12-11",
       "evidence": "case-studies/results/support-triage.json"
     },
     "blocking_metrics": {
@@ -167,7 +194,7 @@
         "rationale": "Candidate accuracy must meet the predeclared blocking threshold.",
         "evidence": "case-studies/results/support-triage.json",
         "result_key": "metrics.candidate.accuracy",
-        "test_ids": ["test_candidate_passes_predeclared_gate"]
+        "test_ids": ["test_examples.TestabilityTests.test_candidate_passes_predeclared_gate"]
       }
     },
     "slices": [],

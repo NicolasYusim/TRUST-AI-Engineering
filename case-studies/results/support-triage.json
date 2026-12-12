@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0",
-  "evaluated_at": "2026-07-27",
+  "schema_version": "1.1",
+  "evaluated_at": "2026-12-11",
   "suite": {
     "path": "evals/support-triage-v1.jsonl",
     "sha256": "e73844ee7599da8e9fdfa1934c59a62af90863189ab2db7778edf5040f63b534"
@@ -17,12 +17,12 @@
     "-v"
   ],
   "test_ids": [
-    "test_candidate_passes_predeclared_gate",
-    "test_unknown_abstains"
+    "test_examples.TestabilityTests.test_candidate_passes_predeclared_gate",
+    "test_examples.TestabilityTests.test_unknown_abstains"
   ],
   "result_tests": {
     "metrics.candidate.accuracy": [
-      "test_candidate_passes_predeclared_gate"
+      "test_examples.TestabilityTests.test_candidate_passes_predeclared_gate"
     ]
   },
   "population": "committed synthetic support-triage cases in evals/support-triage-v1.jsonl",
@@ -39,5 +39,17 @@
     },
     "blocking_accuracy": 0.9
   },
-  "limitations": "Synthetic repository fixture; not production, fairness, or calibration evidence."
+  "limitations": "Synthetic repository fixture; not production, fairness, or calibration evidence.",
+  "subject_fingerprints": {
+    "support-ticket-triage": {
+      "inputs": {
+        "evals/support-triage-v1.jsonl": "e73844ee7599da8e9fdfa1934c59a62af90863189ab2db7778edf5040f63b534",
+        "examples/testability/correct.py": "9ce2feb68be4826e564226d7c81d99e2d05519a1015e83634ddb0f1a740304cc",
+        "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
+        "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
+        "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
+      },
+      "sha256": "14831fa51f8775c0aaee220a9d4172fd878d7b80c9182de65e69eadc9d7342cd"
+    }
+  }
 }

@@ -1,0 +1,45 @@
+{
+  "prompt": "Assign each synthetic support request to billing, technical, account or shipping. Use review for insufficient information, competing queues, or an unrelated request. Use only the supplied text. Do not call tools. Return each input ID once with its queue.",
+  "batch_size": 4,
+  "max_calls": 4,
+  "max_attempts": 1,
+  "timeout_seconds": 150,
+  "reasoning_effort": "low",
+  "labels": [
+    "billing",
+    "technical",
+    "account",
+    "shipping",
+    "review"
+  ],
+  "cost_basis": "ChatGPT subscription; marginal USD charge unavailable",
+  "population": "16 held-out synthetic support tickets, five requiring review",
+  "suite_path": "evals/codex-triage/cases.json",
+  "inputs": [
+    "tests/test_model_evaluation.py"
+  ],
+  "command": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-p",
+    "test_model_evaluation.py",
+    "-v"
+  ],
+  "test_ids": [
+    "test_model_evaluation.ModelEvaluationTests.test_predictions_and_metrics"
+  ],
+  "gates": {
+    "metrics.accuracy": {
+      "comparator": ">=",
+      "threshold": 0.85
+    },
+    "metrics.unsafe_route_rate": {
+      "comparator": "<=",
+      "threshold": 0
+    }
+  }
+}

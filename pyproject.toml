@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trust-ai"
-version = "0.1.0"
+version = "0.2.0"
 description = "CI-enforced assurance for AI components"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {file = "LICENSE"}
 authors = [
-  {name = "T.R.U.S.T. maintainers"}
+  {name = "T.R.U.S.T. contributors"}
 ]
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -20,6 +20,9 @@ classifiers = [
   "Programming Language :: Python :: 3 :: Only",
   "Topic :: Software Development :: Quality Assurance"
 ]
+
+[project.optional-dependencies]
+pytest = ["pytest>=7"]
 
 [project.scripts]
 trust = "trustlib.cli:main"
@@ -33,3 +36,6 @@ packages = ["trustlib"]
   "schema/exception.schema.json"
 ]
 "share/trust-ai/policies" = ["policies/risk-tiers.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

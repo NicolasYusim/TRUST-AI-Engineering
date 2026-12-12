@@ -1,0 +1,6 @@
+{
+  "population": "Ten committed synthetic support-triage tickets",
+  "inputs": ["tests/test_fresh_triage.py"],
+  "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_fresh_triage.py", "-v"],
+  "test_ids": ["test_fresh_triage.FreshTriageTests.test_accuracy_matches_predictions"]
+}

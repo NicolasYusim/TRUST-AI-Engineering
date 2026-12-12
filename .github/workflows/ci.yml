@@ -1,0 +1,63 @@
+name: Verify T.R.U.S.T.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install "pytest>=7"
+      - run: ./trust check --json-out "$RUNNER_TEMP/trust-report.json" --sarif-out "$RUNNER_TEMP/trust.sarif"
+      - name: Save the decision and findings
+        if: ${{ !cancelled() && matrix.python == '3.13' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: trust-decision
+          path: |
+            ${{ runner.temp }}/trust-report.json
+            ${{ runner.temp }}/trust.sarif
+      - run: python3 -m unittest discover -s tests -v
+      - name: Build release wheel
+        run: python -m pip wheel --no-deps --wheel-dir dist .
+      - name: Replay external micrograd example with the installed wheel
+        run: |
+          python -m venv "$RUNNER_TEMP/trust-wheel"
+          source "$RUNNER_TEMP/trust-wheel/bin/activate"
+          python -I -m pip install --no-index --no-deps dist/*.whl
+          python case-studies/external/micrograd/replay.py
+
+  code-scanning:
+    needs: verify
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: trust-decision
+          path: ${{ runner.temp }}/trust-decision
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ${{ runner.temp }}/trust-decision/trust.sarif
+          category: trust-evidence

@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0",
+  "schema_version": "2.1",
   "component": "faq-answerer",
   "description": "Routes FAQ questions through exact, semantic, or generated paths.",
   "owner": "commerce-support",
@@ -14,7 +14,8 @@
   },
   "implementation": {
     "code": ["examples/unit-economics/correct.py"],
-    "tests": ["tests/test_examples.py"]
+    "tests": ["tests/test_examples.py"],
+    "dependencies": ["tests/helpers.py", "policies/risk-tiers.yaml"]
   },
   "data": {
     "classification": "public",
@@ -152,9 +153,9 @@
       "path": "tests/test_examples.py",
       "sha256": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
       "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_examples.py", "-v"],
-      "test_ids": ["test_measured_reference_sequence", "test_generated_answer_is_not_reused", "test_reference_output_token_limit_is_enforced"],
+      "test_ids": ["test_examples.UtilityTests.test_measured_reference_sequence", "test_examples.UtilityTests.test_generated_answer_is_not_reused", "test_examples.UtilityTests.test_reference_output_token_limit_is_enforced"],
       "population": "ten synthetic FAQ queries plus cache-isolation and reference-token-bound fixtures",
-      "evaluated_at": "2026-07-27",
+      "evaluated_at": "2026-12-11",
       "evidence": "case-studies/results/faq-routing.json"
     },
     "blocking_metrics": {
@@ -167,7 +168,7 @@
         "rationale": "The committed routing population must avoid at least seventy percent of baseline calls.",
         "evidence": "case-studies/results/faq-routing.json",
         "result_key": "metrics.generator_call_reduction",
-        "test_ids": ["test_measured_reference_sequence"]
+        "test_ids": ["test_examples.UtilityTests.test_measured_reference_sequence"]
       }
     },
     "slices": [],

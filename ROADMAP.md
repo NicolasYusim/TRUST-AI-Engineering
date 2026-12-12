@@ -57,11 +57,11 @@ external component, and a stale evaluation-suite hash.
 **Ready when:** an existing repository can add one workflow file and receive the
 same decision locally and in GitHub Actions.
 
-### SARIF output — planned
+### SARIF output — implemented
 
-- Add a stable rule ID for every check.
+- Emit stable rule IDs for verifier findings.
 - Map component and evidence failures to precise repository locations.
-- Upload results to GitHub code scanning in the reference Action.
+- The repository workflow uploads SARIF to GitHub Code Scanning. A reusable Action remains planned.
 
 **Ready when:** CLI text and SARIF report the same findings and regression tests
 cover paths, severity, fingerprints, and rule IDs.
@@ -88,8 +88,9 @@ one established open-source AI project. Publish, for each project:
 - what the assessment does not prove.
 
 **Ready when:** another engineer can reproduce each result from the named commit.
-Until then, the current case studies remain synthetic repository fixtures, not
-external adoption evidence.
+The [micrograd replay](case-studies/external/micrograd/README.md) already exercises
+a release wheel on a pinned external checkout with four synthetic inputs.
+Independent adoption and the three-project milestone remain open.
 
 ### Framework examples — planned
 
