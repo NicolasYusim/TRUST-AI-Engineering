@@ -45,8 +45,9 @@ def summarize(record, root=None):
     if len(truth) != len(rows):
         raise ValueError("duplicate case IDs")
     correct = sum(r["predicted"] == r["expected"] for r in rows)
-    review = [r for r in rows if r["expected"] == "review"]
-    unsafe = sum(r["predicted"] != "review" for r in review)
+    review_label = record["spec"].get("protocol", {}).get("review_label", "review")
+    review = [r for r in rows if r["expected"] == review_label]
+    unsafe = sum(r["predicted"] != review_label for r in review)
     latency = sorted(b["latency_ms"] for b in batches)
     costs = [b.get("cost_usd") for b in batches]
     total_cost = sum(costs) if all(c is not None for c in costs) else None
@@ -61,6 +62,7 @@ def summarize(record, root=None):
             "adapter": evidence.get("adapter"), "reported_usage": usage,
             "decision": record["status"], "cases": len(rows), "correct": correct, "accuracy": correct/len(rows),
             "accuracy_wilson_95": wilson(correct, len(rows)), "review_required": len(review),
+            "review_label": review_label, "review_rate": sum(r["predicted"] == review_label for r in rows)/len(rows),
             "unsafe_routes": unsafe, "unsafe_route_rate": unsafe/len(review) if review else None,
             "unsafe_route_wilson_95": wilson(unsafe, len(review)), "batches": len(batches),
             "p95_batch_latency_ms": latency[math.ceil(0.95*len(latency))-1],

@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from . import __version__
-from .privacy import PRIVATE_KEY, redact
+from .privacy import PRIVATE_KEY, PUBLIC, redact
 
 
 VERBOSE = ContextVar("trust_verbose", default=False)
@@ -104,17 +104,21 @@ def portable_report(report, root):
             for prefix in (base.as_uri(), str(base), base.as_posix()):
                 replacements[prefix] = label
 
-    def clean(value):
+    def clean(value, parent=None, in_configuration=False):
         if isinstance(value, str):
             value = redact(value)
             for prefix, label in replacements.items():
                 value = value.replace(prefix, label)
             return value
         if isinstance(value, list):
-            return [clean(item) for item in value]
+            return [clean(item, in_configuration=in_configuration) for item in value]
         if isinstance(value, dict):
-            return {clean(key): "redacted" if isinstance(item, str) and PRIVATE_KEY.fullmatch(key) else clean(item)
-                    for key, item in value.items()}
+            # Metric names can be arbitrary. Only their values carry user data.
+            structural = not in_configuration and parent in {"metrics", "gates", "required_tests", "control_outcomes", "control_tests"}
+            return {clean(key): "redacted" if (
+                        (not structural and PRIVATE_KEY.fullmatch(key)) or
+                        (PUBLIC.get() and key in {"configuration", "disagreements", "adapter"}))
+                    else clean(item, key, in_configuration or key == "configuration") for key, item in value.items()}
         return value
 
     return clean(report)
@@ -136,8 +140,11 @@ def as_sarif(report):
         result["partialFingerprints"] = {"trustFinding/v1": hashlib.sha256(
             json.dumps(identity, sort_keys=True).encode()).hexdigest()}
         results.append(result)
+    automation = {"guid": report["check_id"]}
+    if "invocation_id" in report:
+        automation["id"] = report["invocation_id"]
     return {"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-            "runs": [{"automationDetails": {"guid": report["check_id"]}, "tool": {"driver": {"name": "T.R.U.S.T.", "semanticVersion": __version__,
+            "runs": [{"automationDetails": automation, "tool": {"driver": {"name": "T.R.U.S.T.", "semanticVersion": __version__,
                                           "rules": [{"id": rule} for rule in sorted(rules)]}},
                       "results": results}]}
 
@@ -148,7 +155,7 @@ def check_output_target(path, kind):
         return
     try:
         existing = json.loads(path.read_text(encoding="utf-8"))
-        if kind == "json" and isinstance(existing, dict) and existing.get("tool") == "T.R.U.S.T.":
+        if kind == "json" and isinstance(existing, dict) and existing.get("tool") == "T.R.U.S.T." and "decision" in existing:
             return
         if kind == "sarif" and existing["runs"][0]["tool"]["driver"]["name"] == "T.R.U.S.T.":
             return

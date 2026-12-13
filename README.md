@@ -38,7 +38,7 @@ The offline demo uses a small linear classifier and the same four cases and two 
 To install this GitHub release directly, use the tagged source.
 
 ```sh
-pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.6'
+pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.7'
 trust --version
 ```
 
@@ -82,9 +82,10 @@ If automatic discovery misses tests behind a public API, supply one `--tests FIL
 Add the [GitHub Action](docs/github-action.md) after checkout, Python setup and project dependency installation.
 
 ```yaml
-- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.6
+- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.7
   with:
     sarif: 'true'
+    public: 'true'
 ```
 
 By default, `trust check` validates saved component evidence and runs the declared tests. To require an evaluation of a particular profile as well, supply an explicit run ID. Try the following in the T.R.U.S.T. checkout.
@@ -92,6 +93,8 @@ By default, `trust check` validates saved component evidence and runs the declar
 ```sh
 ./trust check --require-run support-ticket-triage:sol=0d989a7b-da5b-45bb-afde-03b55627365a
 ```
+
+Add `--require-dataset --require-independent-scoring` to require complete case coverage and recompute every gate from the predictions. The [scoring guide](docs/verification.md#score-a-profile-from-individual-predictions) explains cohort selection and the provenance of each score.
 
 Changing the profile's prompt invalidates this record even if the component's ordinary test suite still passes. The check reads the [saved run](docs/evaluation-runs.md#require-a-specific-run-in-ci) offline.
 

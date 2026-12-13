@@ -32,6 +32,9 @@ jobs:
         uses: ./
         with:
           sarif: 'true'
+          require-dataset: 'true'
+          require-independent-scoring: 'true'
+          public: 'true'
           require-inventory: 'true'
           require-measurements: 'true'
           require-explicit-controls: 'true'

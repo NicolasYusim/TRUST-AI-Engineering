@@ -51,13 +51,35 @@ def population(root, protocol, suite_path):
     return truth
 
 
+def slice_bindings(evaluation, gates):
+    """Resolve slice names before any scoring, including for opaque legacy suites."""
+    slices = {item["result_key"]: item for item in evaluation["slices"]}
+    by_id = {item["cohort"]["id"]: item for item in slices.values() if "cohort" in item}
+    bindings = {}
+    for key, gate in gates.items():
+        item = slices.get(key)
+        scope = gate.get("scope")
+        if key.startswith("slices.") and not item:
+            raise ValueError(f"{key}: unknown slice result key")
+        if scope == "cohort":
+            target = by_id.get(gate.get("cohort_id"))
+            if target is None or (item and item is not target):
+                raise ValueError(f"{key}: unknown or inconsistent cohort_id")
+            item = target
+        elif "cohort_id" in gate or (scope == "dataset" and item):
+            raise ValueError(f"{key}: inconsistent gate scope")
+        if item:
+            bindings[key] = item
+    return bindings
+
+
 def memberships(root, evaluation, truth, gates):
     groups = {}
-    if truth is None:
-        return groups
-    for item in evaluation["slices"]:
-        key = item["result_key"]
-        if key not in gates:
+    seen = {}
+    for key, item in slice_bindings(evaluation, gates).items():
+        if truth is None:
+            if "scope" in gates[key] or gates[key].get("scorer") not in (None, "producer"):
+                raise ValueError(f"{key}: cohort scoring requires a reviewed dataset")
             continue
         if not item.get("cohort"):
             raise ValueError(f"{key}: a dataset slice needs a reviewed cohort")
@@ -67,10 +89,28 @@ def memberships(root, evaluation, truth, gates):
         ids = [r.get("id") if isinstance(r, dict) else r for r in rows]
         if not all(_name(i) for i in ids) or len(set(ids)) != len(ids) or not set(ids) < truth.keys():
             raise ValueError(f"{key}: expected distinct IDs from a proper subset of the dataset")
-        if set(ids) in groups.values():
+        members = frozenset(ids)
+        if seen.setdefault(members, item) is not item:
             raise ValueError(f"{key}: duplicate cohort membership")
-        groups[key] = set(ids)
+        groups[key] = members
     return groups
+
+
+def suite_ids(root, path):
+    """Read IDs from structured saved suites even when targets use custom names."""
+    if Path(path).suffix not in (".json", ".jsonl"):
+        return None
+    rows = _rows(root, path)
+    if isinstance(rows, dict):
+        rows = rows.get("cases")
+    if not isinstance(rows, list) or not any(isinstance(r, dict) and "id" in r for r in rows):
+        return None
+    if not all(isinstance(r, dict) and _name(r.get("id")) for r in rows):
+        raise ValueError("invalid saved dataset case IDs")
+    ids = {r["id"] for r in rows}
+    if len(ids) != len(rows):
+        raise ValueError("duplicate saved dataset case IDs")
+    return ids
 
 
 def coverage(truth, protocol, evidence):

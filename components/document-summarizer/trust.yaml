@@ -14,7 +14,7 @@
   },
   "implementation": {
     "code": ["examples/traceability/correct.py"],
-    "tests": ["tests/test_examples.py"],
+    "tests": ["tests/test_examples.py", "tests/test_examples_controls.py"],
     "dependencies": ["tests/helpers.py", "policies/risk-tiers.yaml"]
   },
   "data": {
@@ -69,23 +69,23 @@
   },
   "traceability": {
     "prompt_versioning": {
-      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable", "test_examples_controls.DocumentControls.test_source_and_instruction_identity"],
       "status": "enforced",
       "rationale": "Instruction identifier and content-addressed instruction artifact are recorded.",
-      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
+      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py", "tests/test_examples_controls.py"]
     },
     "input_provenance": {
-      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable", "test_examples_controls.DocumentControls.test_source_and_instruction_identity"],
       "status": "enforced",
       "rationale": "The input document is retained behind a content-addressed artifact reference.",
-      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
+      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py", "tests/test_examples_controls.py"]
     },
     "input_provenance_method": "artifact_reference",
     "source_provenance": {
-      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable", "test_examples_controls.DocumentControls.test_source_and_instruction_identity", "test_examples_controls.DocumentControls.test_missing_source_prevents_replay"],
       "status": "enforced",
       "rationale": "The document source artifact is linked to the output trace.",
-      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
+      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py", "tests/test_examples_controls.py"]
     },
     "source_provenance_method": "artifact_reference",
     "tool_event_logging": {
@@ -111,10 +111,10 @@
     "fallback": "Return the document without a generated summary and preserve the failure trace.",
     "owner": "document-oncall",
     "bounded_recovery": {
-      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable", "test_examples_controls.DocumentControls.test_single_bounded_response_and_audit", "test_examples_controls.DocumentControls.test_failed_request_never_records_completion"],
       "status": "enforced",
       "rationale": "The reference permits one call and exposes explicit failure semantics for production adapters.",
-      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
+      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py", "tests/test_examples_controls.py"]
     },
     "service_objective": {
       "status": "enforced",
@@ -147,20 +147,20 @@
       "rationale": "Reference summary bound requiring a provider-specific tokenizer in production."
     },
     "resource_bounds": {
-      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable", "test_examples_controls.DocumentControls.test_single_bounded_response_and_audit"],
       "status": "enforced",
       "rationale": "The reference uses one call and a bounded concise-output contract.",
-      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
+      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py", "tests/test_examples_controls.py"]
     }
   },
   "evaluation": {
     "suite": {
       "path": "tests/test_examples.py",
       "sha256": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
-      "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_examples.py", "-v"],
-      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
-      "population": "offline deterministic reference fixtures in tests/test_examples.py",
-      "evaluated_at": "2026-12-11",
+      "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_examples*.py", "-v"],
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable", "test_examples_controls.DocumentControls.test_source_and_instruction_identity", "test_examples_controls.DocumentControls.test_missing_source_prevents_replay", "test_examples_controls.DocumentControls.test_single_bounded_response_and_audit", "test_examples_controls.DocumentControls.test_failed_request_never_records_completion"],
+      "population": "offline deterministic reference fixtures in tests/test_examples*.py",
+      "evaluated_at": "2026-12-13",
       "evidence": "case-studies/results/repository-controls.json"
     },
     "blocking_metrics": {
@@ -173,15 +173,15 @@
         "rationale": "Every required trace field must be present and resolvable.",
         "evidence": "case-studies/results/repository-controls.json",
         "result_key": "metrics.trace_completeness",
-        "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"]
+        "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable", "test_examples_controls.DocumentControls.test_source_and_instruction_identity"]
       }
     },
     "slices": [],
     "uncertainty_control": {
-      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable", "test_examples_controls.DocumentControls.test_failed_request_never_records_completion"],
       "status": "enforced",
-      "rationale": "The trace guarantee is explicitly separated from summary correctness.",
-      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
+      "rationale": "A failed request produces no completed trace. A completed trace establishes call provenance only.",
+      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py", "tests/test_examples_controls.py"]
     },
     "slice_analysis": {
       "status": "not_applicable",
@@ -189,10 +189,10 @@
       "evidence": []
     },
     "oversight": {
-      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable", "test_examples_controls.DocumentControls.test_missing_source_prevents_replay"],
       "status": "enforced",
       "rationale": "Trace artifacts let an authorized reviewer reconstruct observable inputs and output.",
-      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
+      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py", "tests/test_examples_controls.py"]
     }
   },
   "security": {
@@ -213,10 +213,10 @@
       "evidence": []
     },
     "audit": {
-      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable", "test_examples_controls.DocumentControls.test_source_and_instruction_identity", "test_examples_controls.DocumentControls.test_single_bounded_response_and_audit"],
       "status": "enforced",
       "rationale": "Content-addressed input, instruction, output, model, and request references form the audit record.",
-      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
+      "evidence": ["examples/traceability/correct.py", "tests/test_examples.py", "tests/test_examples_controls.py"]
     }
   },
   "operations": {

@@ -14,12 +14,12 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .privacy import emit, sensitive
+from .privacy import PUBLIC, emit, sensitive
 from .evidence import subject_paths
 from .reporting import VERBOSE, Finding, as_sarif, check_output_target, issue, portable_report
 from .runs import RUN_ID, generate, preflight, review, verify_run, write_json
 from .protocol import PROFILE, assessment, scorer_warnings
-from .workspace import check_inventory, doctor, inventory, placeholders
+from .workspace import check_inventory, doctor, inventory, placeholders, referenced_metadata
 from .policy import (
     CONFIG_VERSION, POLICY_PATH, SPEC_FILES, STANDARD_20, check_config,
     installed_specs_root, load_policy, normalized_hash, spec_root,
@@ -752,7 +752,8 @@ def _coverage_matches(path, current):
     # Versions through 0.2.5 publish exactly the same tables without the binding summary.
     before, _, rest = current.partition("## Evidence for enforced controls")
     _, heading, after = rest.partition("## Control resolution")
-    return snapshot == current or bool(heading and snapshot == before + heading + after)
+    previous = re.sub(r"(?m)^- Distinct test IDs across mapped controls: [0-9]+\n", "", current)
+    return snapshot in (current, previous) or bool(heading and snapshot == before + heading + after)
 
 
 def _check_framework(root: Path, report: dict) -> int:
@@ -794,7 +795,7 @@ def _required_run(value):
     return (*key.split(":"), run_id)
 
 
-def _check_runs(root, requirements, report):
+def _check_runs(root, requirements, report, args):
     """Verify explicitly selected records against the same inventory as the gate."""
     for component, profile, run_id in requirements:
         matches = [path for path, item in report["components"].items() if item["component"] == component]
@@ -811,6 +812,14 @@ def _check_runs(root, requirements, report):
             result["gates"], result["case_coverage"], problems = assessment(root, record["spec"], record["evidence"])
             if problems:
                 raise ValueError("evaluation failed: " + ", ".join(problems))
+            for key, gate in result["gates"].items():
+                if "warning" in gate:
+                    emit(f"Warning: {label} {key}: {gate['warning']}", file=sys.stderr)
+            if args.require_dataset and result["case_coverage"]["binding"] != "dataset":
+                raise ValueError("a reviewed dataset is required")
+            if args.require_independent_scoring and any(
+                    g["provenance"] not in ("dataset_verified", "rows_recomputed") for g in result["gates"].values()):
+                raise ValueError("all gates require independent scoring")
             result["approval_digest"] = record.get("approval_digest")
             if record["status"] != "passed":
                 raise ValueError("evaluation failed")
@@ -823,8 +832,17 @@ def _check_runs(root, requirements, report):
             emit(f"✓ {label}: required run passed")
 
 
+class _UsageError(ValueError):
+    pass
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise _UsageError(message)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="trust")
+    parser = _Parser(prog="trust")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument(
         "--root",
@@ -876,6 +894,10 @@ def build_parser() -> argparse.ArgumentParser:
     check_parser = subparsers.add_parser(
         "check", help="verify component claims and return a repository decision"
     )
+    check_parser.add_argument("--require-dataset", action="store_true", help="require reviewed cases for each required run")
+    check_parser.add_argument("--require-independent-scoring", action="store_true",
+                              help="require case-level recomputation for each required gate")
+    check_parser.add_argument("--invocation-id", help="public CI invocation identifier")
     check_parser.add_argument("--require-explicit-controls", action="store_true",
                               help="require explicit test IDs on executable high and critical risk controls")
     check_parser.add_argument("--require-measurements", action="store_true", help="require version 1.2 measurement contracts")
@@ -891,6 +913,7 @@ def build_parser() -> argparse.ArgumentParser:
     prepare = evaluation.add_parser("preflight", help="check an isolated evaluation without starting the producer")
     prepare.add_argument("manifest")
     prepare.add_argument("--profile")
+    prepare.add_argument("--check-imports", action="store_true", help="probe module availability in both interpreters")
     prepare.add_argument("--collect", action="store_true", help="import trusted tests to verify collection")
     run = evaluation.add_parser("run", help="produce an immutable evaluation run")
     run.add_argument("manifest")
@@ -906,6 +929,8 @@ def build_parser() -> argparse.ArgumentParser:
     compare = subparsers.add_parser("compare", help="compare outcomes from two completed evaluation runs")
     compare.add_argument("left")
     compare.add_argument("right")
+    for command in (add_parser, check_parser, compare, verify_parser, run, prepare):
+        command.add_argument("--public", action="store_true", help="hide parameter groups and private comparison details")
     for command in (add_parser, verify_parser, coverage_parser, run, demo, check_parser):
         command.add_argument("--verbose", action="store_true",
                              help="show raw subprocess diagnostics locally (may include private data)")
@@ -913,8 +938,25 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    token = VERBOSE.set(getattr(args, "verbose", False))
+    argv = list(sys.argv[1:] if argv is None else argv)
+    try:
+        args = build_parser().parse_args(argv)
+    except _UsageError:
+        # Parse only unambiguous destinations. Never run checks on malformed arguments.
+        if "check" not in argv:
+            emit("Invalid arguments. See trust --help.", file=sys.stderr)
+            return 2
+        recovery = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+        recovery.add_argument("--root", type=Path, default=Path.cwd(), nargs="?", const=Path.cwd())
+        for flag in ("--json-out", "--sarif-out"):
+            recovery.add_argument(flag, type=Path, nargs="?")
+        recovery.add_argument("--invocation-id", nargs="?")
+        args, _ = recovery.parse_known_args(argv)
+        args.command = "check"
+        args.require_run = []
+        args.parse_error = "Invalid arguments. See trust check --help."
+    public = PUBLIC.set(getattr(args, "public", False))
+    token = VERBOSE.set(getattr(args, "verbose", False) and not PUBLIC.get())
     try:
         return _dispatch(args)
     except (ValueError, OSError, TypeError, KeyError, AttributeError, IndexError,
@@ -923,6 +965,61 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     finally:
         VERBOSE.reset(token)
+        PUBLIC.reset(public)
+
+
+def _protected_inputs(root):
+    paths = manifest_paths(root)
+    protected = referenced_metadata(root, paths)
+    protected.update(spec_root(root) / name for name in SPEC_FILES)
+    protected.update([root / ".trust/config.json", root / ".trust/inventory.json"])
+    for path in paths:
+        protected.add(path.with_name("control-tests.json"))
+        manifest = _manifest_value(path, root)
+        try:
+            protected.update(root / f for f in _saved_paths(manifest) | subject_paths(manifest))
+            for profile in manifest["evaluation"].get("generation", {}).get("profiles", {}).values():
+                protected.update(root / profile[k] for k in ("producer", "protocol"))
+                file, error = repository_file(root, profile["protocol"])
+                if error:
+                    continue
+                protocol = _manifest_value(file, root) or {}
+                protected.update(root / f for f in protocol.get("inputs", []))
+                for value in (protocol.get("suite_path"), protocol.get("dataset", {}).get("path")):
+                    if value:
+                        protected.add(root / value)
+        except (KeyError, TypeError, AttributeError, ValueError):
+            continue  # Validation reports malformed manifests.
+    return {p.resolve() for p in protected}
+
+
+def _report_destinations(root, args):
+    """Keep independent safe destinations even if the other report cannot be delivered."""
+    error = None
+    try:
+        protected = _protected_inputs(root)
+    except (ValueError, OSError, RuntimeError):
+        args.json_out = args.sarif_out = None
+        return "Cannot resolve protected report inputs"
+    accepted = set()
+    for kind in ("json", "sarif"):
+        field = kind + "_out"
+        path = getattr(args, field)
+        if path is None:
+            continue
+        try:
+            resolved = path.resolve()
+            if resolved in accepted:
+                raise ValueError("JSON and SARIF require different output paths")
+            if path.is_symlink() or resolved in protected or any(
+                    folder in resolved.parents for folder in (root / ".trust/runs", root / "case-studies/runs")):
+                raise ValueError("report destination overlaps project configuration, evidence or a protected input")
+            check_output_target(path, kind)
+            accepted.add(resolved)
+        except (OSError, ValueError, RuntimeError) as exc:
+            error = str(exc) if isinstance(exc, ValueError) else "invalid report destination"
+            setattr(args, field, None)
+    return error
 
 
 def _deliver(report, args):
@@ -975,10 +1072,10 @@ def _dispatch(args) -> int:
                 return 0
             if args.command == "compare":
                 from .comparison import compare_runs
-                emit(json.dumps(portable_report(compare_runs(root, args.left, args.right), root), indent=2))
+                print(json.dumps(portable_report(compare_runs(root, args.left, args.right), root), indent=2))
                 return 0
             if args.command == "eval" and args.operation == "preflight":
-                spec = preflight(root, args.manifest, args.profile, collect=args.collect)
+                spec = preflight(root, args.manifest, args.profile, collect=args.collect, imports=args.check_imports)
                 mode = "collected" if args.collect else "declared"
                 emit(f"OK: {spec['profile_name']}, {len(spec['subject_inputs'])} inputs, "
                       f"{len(spec['test_ids'])} required tests {mode}. Producer not run.")
@@ -992,8 +1089,12 @@ def _dispatch(args) -> int:
                     raise ValueError("verify --run-id requires exactly one manifest")
                 record = verify_run(root, args.paths[0], args.run_id)
             emit(f"{record['run_id']} {record['status']}")
+            if record["status"] in ("passed", "failed"):
+                gates, counts, problems = assessment(root, record["spec"], record["evidence"])
+                for key, gate in gates.items():
+                    if "warning" in gate:
+                        emit(f"Warning: {key}: {gate['warning']}", file=sys.stderr)
             if record["status"] == "failed":
-                _, counts, problems = assessment(root, record["spec"], record["evidence"])
                 _print_errors(problems or ["evaluation failed its metrics or required tests"])
                 if counts["binding"] == "dataset":
                     emit(f"Cases expected {counts['expected']}, received {counts['received']}, "
@@ -1077,46 +1178,24 @@ def _dispatch(args) -> int:
         emit("OK: model registry")
         return 0
     if args.command == "check":
-        targets = {path.resolve() for path in (args.json_out, args.sarif_out) if path}
-        try:
-            if args.json_out and args.sarif_out and len(targets) == 1:
-                raise ValueError("JSON and SARIF require different output paths")
-            protected = [spec_root(root) / name for name in SPEC_FILES]
-            protected.extend([root / ".trust/config.json", root / ".trust/inventory.json"])
-            protected.extend((spec_root(root) / "exceptions").glob("*.yaml"))
-            if any(path.resolve() in targets for path in protected):
-                raise ValueError("report destination overlaps project configuration")
-            try:
-                requirements = [_required_run(value) for value in args.require_run]
-                argument_error = None
-            except argparse.ArgumentTypeError as exc:
-                requirements = []
-                argument_error = str(exc)
-            for _, _, run_id in requirements:
-                for path in (root / ".trust/runs" / run_id / "run.json",
-                             root / "case-studies/runs" / (run_id + ".json")):
-                    if path.resolve() in targets:
-                        raise ValueError("report destination overlaps a required run")
-            for path in manifest_paths(root) if targets else ():
-                manifest = _manifest_value(path, root)
-                inputs = {path, path.with_name("control-tests.json").resolve()}
-                try:
-                    inputs.update((root / f).resolve() for f in _saved_paths(manifest) | subject_paths(manifest))
-                except (KeyError, TypeError, AttributeError, ValueError):
-                    pass  # The verifier reports malformed manifests.
-                if inputs & targets:
-                    raise ValueError("report destination overlaps a component input or evidence file")
-        except (OSError, ValueError) as exc:
-            _print_errors([str(exc) if isinstance(exc, ValueError) else "invalid report destination"])
-            return 2
         report = {"schema_version": "1.1", "check_id": str(uuid.uuid4()), "tool": "T.R.U.S.T.",
                   "root": ".", "components": {}, "required_runs": [], "findings": [], "commands_run": 0}
         framework = _framework_repository(root)
+        argument_error = getattr(args, "parse_error", None)
         try:
-            check_output_target(args.json_out, "json")
-            check_output_target(args.sarif_out, "sarif")
-        except ValueError as exc:
+            requirements = [_required_run(value) for value in args.require_run]
+        except argparse.ArgumentTypeError as exc:
+            requirements = []
             argument_error = str(exc)
+        if not argument_error and (args.require_dataset or args.require_independent_scoring) and not requirements:
+            argument_error = "Scoring requirements need at least one --require-run"
+        if args.invocation_id is not None:
+            if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", args.invocation_id) or sensitive(args.invocation_id):
+                argument_error = "Invalid public invocation ID"
+            else:
+                report["invocation_id"] = args.invocation_id
+        if args.json_out or args.sarif_out:
+            argument_error = _report_destinations(root, args) or argument_error
         try:
             if argument_error:
                 raise ValueError(argument_error)
@@ -1143,7 +1222,7 @@ def _dispatch(args) -> int:
                         report["findings"].append(issue(root, path, component["component"], message, "TRUST.LegacyEvidence"))
                         _print_errors([f"{path}: {message}"])
                         code = 1
-            _check_runs(root, requirements, report)
+            _check_runs(root, requirements, report, args)
         except (ValueError, OSError, TypeError, KeyError, AttributeError, IndexError,
                 OverflowError, RecursionError, re.error) as exc:
             message = str(exc) if isinstance(exc, ValueError) else "invalid configuration or unreadable project data"

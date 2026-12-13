@@ -76,11 +76,12 @@ def validate_policy(policy: dict, controls) -> None:
                 and len(set(value)) == len(value), field)
 
     def rules(value, field, tier=False):
-        allowed = {"required_controls", "required_statuses", "required_values"}
+        allowed = {"required_controls", "required_executable_controls", "required_statuses", "required_values"}
         if tier:
             allowed.update({"allowed_authority_modes", "minimum_slices", "maximum_exception_days"})
         require(isinstance(value, dict) and not value.keys() - allowed, field)
         names(value.get("required_controls", None if tier else []), controls, field + ".required_controls")
+        names(value.get("required_executable_controls", []), controls, field + ".required_executable_controls")
         statuses = value.get("required_statuses", {})
         require(isinstance(statuses, dict) and all(
             key in controls and status in ("enforced", "not_applicable", "exception")
@@ -111,12 +112,15 @@ def validate_policy(policy: dict, controls) -> None:
         for mode in allowed:
             authority = modes[mode]
             required = set(common + tier["required_controls"] + authority.get("required_controls", []))
+            executable = set(tier.get("required_executable_controls", []) + authority.get("required_executable_controls", []))
             for field in ("required_statuses", "required_values"):
                 combined = dict(tier.get(field, {}))
                 for key, val in authority.get(field, {}).items():
                     require(key not in combined or same_setting(combined[key], val), f"{name}/{mode} conflicting {key}")
                     combined[key] = val
                 if field == "required_statuses":
+                    for key in executable:
+                        require(combined.get(key, "enforced") == "enforced", f"{name}/{mode} conflicting {key}")
                     for key in required:
                         require(combined.get(key) != "not_applicable", f"{name}/{mode} conflicting {key}")
                 else:

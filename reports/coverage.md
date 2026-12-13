@@ -12,6 +12,7 @@ rendering this snapshot. `./trust check` rejects a stale checked-in copy.
 ## Evidence for enforced controls
 
 - Explicit test IDs: 75
+- Distinct test IDs across mapped controls: 40
 - Tests inferred from files: 0
 - Artifact references only: 34
 

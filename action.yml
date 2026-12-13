@@ -15,6 +15,15 @@ inputs:
   require-explicit-controls:
     description: Require explicit test IDs for executable high and critical risk controls.
     default: 'false'
+  require-dataset:
+    description: Require reviewed cases for each required run.
+    default: 'false'
+  require-independent-scoring:
+    description: Require case-level scoring for every gate.
+    default: 'false'
+  public:
+    description: Hide parameter groups in public reports.
+    default: 'false'
   require-run:
     description: One component:profile=run-id requirement per line.
     required: false
@@ -36,11 +45,14 @@ runs:
         TRUST_REQUIRE_INVENTORY: ${{ inputs.require-inventory }}
         TRUST_REQUIRE_MEASUREMENTS: ${{ inputs.require-measurements }}
         TRUST_EXPLICIT_CONTROLS: ${{ inputs.require-explicit-controls }}
+        TRUST_REQUIRE_DATASET: ${{ inputs.require-dataset }}
+        TRUST_REQUIRE_INDEPENDENT_SCORING: ${{ inputs.require-independent-scoring }}
+        TRUST_PUBLIC: ${{ inputs.public }}
         TRUST_REQUIRE_RUN: ${{ inputs.require-run }}
       run: |
         set -euo pipefail
         output="$(mktemp -d "$RUNNER_TEMP/trust.XXXXXXXX")"
-        args=(check --json-out "$output/trust-report.json")
+        args=(check --invocation-id "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --json-out "$output/trust-report.json")
         echo "json-path=$output/trust-report.json" >> "$GITHUB_OUTPUT"
         case "$TRUST_SARIF" in
           true)
@@ -64,6 +76,21 @@ runs:
           true) args+=(--require-explicit-controls) ;;
           false) ;;
           *) echo "require-explicit-controls must be true or false" >&2; exit 2 ;;
+        esac
+        case "$TRUST_REQUIRE_DATASET" in
+          true) args+=(--require-dataset) ;;
+          false) ;;
+          *) echo "require-dataset must be true or false" >&2; exit 2 ;;
+        esac
+        case "$TRUST_REQUIRE_INDEPENDENT_SCORING" in
+          true) args+=(--require-independent-scoring) ;;
+          false) ;;
+          *) echo "require-independent-scoring must be true or false" >&2; exit 2 ;;
+        esac
+        case "$TRUST_PUBLIC" in
+          true) args+=(--public) ;;
+          false) ;;
+          *) echo "public must be true or false" >&2; exit 2 ;;
         esac
         while IFS= read -r requirement; do
           if [[ -n "$requirement" ]]; then

@@ -8,7 +8,7 @@ From a clean T.R.U.S.T. checkout, with Git and Python 3.10 or later:
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip wheel --no-deps --wheel-dir dist .
-python -I -m pip install --no-index --no-deps dist/trust_ai_engineering-0.2.6-py3-none-any.whl
+python -I -m pip install --no-index --no-deps dist/trust_ai_engineering-0.2.7-py3-none-any.whl
 python case-studies/external/micrograd/replay.py
 ```
 

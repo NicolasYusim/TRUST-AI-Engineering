@@ -5,7 +5,7 @@ import operator
 import re
 from pathlib import Path
 
-from .datasets import coverage, memberships, population
+from .datasets import coverage, memberships, population, slice_bindings
 from .policy import installed_specs_root
 from .schema import load_json_yaml, repository_file, validate_schema
 
@@ -28,8 +28,11 @@ def gates_for(evaluation, protocol):
     if not isinstance(gates, dict) or not gates:
         raise ValueError("protocol requires blocking metrics")
     for key, gate in gates.items():
-        if (not key.strip() or not isinstance(gate, dict)
-                or gate.keys() - {"comparator", "threshold", "scorer"}
+        if (not key.strip() or key != key.strip() or not isinstance(gate, dict)
+                or gate.keys() - {"comparator", "threshold", "scorer", "scope", "cohort_id"}
+                or (protocol.get("schema_version") == "1.1" and "scope" not in gate)
+                or ("scope" in gate and gate["scope"] not in ("dataset", "cohort"))
+                or ("cohort_id" in gate and not isinstance(gate["cohort_id"], str))
                 or not isinstance(gate.get("comparator"), str) or gate["comparator"] not in COMPARATORS
                 or type(gate.get("threshold")) not in (float, int) or not math.isfinite(gate["threshold"])
                 or ("scorer" in gate and (not isinstance(gate["scorer"], str)
@@ -61,7 +64,7 @@ def profile_contract(root, evaluation, name):
         errors = validate_schema(protocol, schema, schema)
     else:
         # Older producers may use arbitrary top-level settings.
-        errors = [error for key in ("dataset", "labels") if key in protocol
+        errors = [error for key in ("dataset", "labels", "review_label") if key in protocol
                   for error in validate_schema(protocol[key], schema["properties"][key], schema, "$." + key)]
     if errors:
         raise ValueError("invalid evaluation protocol: " + errors[0])
@@ -86,9 +89,24 @@ def profile_contract(root, evaluation, name):
         inputs = [*inputs, protocol["dataset"]["path"]]
     gates = gates_for(evaluation, protocol)
     truth = population(root, protocol, dataset)
-    memberships(root, evaluation, truth, gates)
+    groups = memberships(root, evaluation, truth, gates)
+    review = protocol.get("review_label", "review")
+    if not review.strip() or review.strip() != review:
+        raise ValueError("review_label must be nonempty and trimmed")
+    for key, gate in gates.items():
+        scorer = gate.get("scorer", DEFAULTS.get(key))
+        if (scorer in ("review_rate", "unsafe_route_rate") or "review_label" in protocol):
+            if "labels" in protocol and review not in protocol["labels"]:
+                raise ValueError("review_label outside protocol vocabulary")
+        if scorer == "unsafe_route_rate" and truth and not any(
+                truth[i] == review for i in groups.get(key, truth)):
+            raise ValueError(f"{key}: unsafe_route_rate requires review cases")
+        if gate.get("scorer") in SCORERS and not 0 <= gate["threshold"] <= 1:
+            raise ValueError(f"{key}: case scorer threshold outside [0, 1]")
+        if "scope" in gate and truth is None:
+            raise ValueError(f"{key}: explicit scope requires a reviewed dataset")
     if "schema_version" in protocol and truth is None and any(g["scorer"] != "producer" for g in gates.values()):
-        raise ValueError("protocol 1.0 case scorers require a reviewed dataset")
+        raise ValueError("versioned case scorers require a reviewed dataset")
     return protocol, dataset, command, tests, inputs, gates
 
 
@@ -97,7 +115,9 @@ def scorer_warnings(root, evaluation):
         protocol, path, *_, gates = profile_contract(root, evaluation, name)
         bound = population(root, protocol, path) is not None
         for key, gate in gates.items():
-            if "scorer" not in gate and not (bound and key in DEFAULTS):
+            if gate.get("scorer") == "producer" and key in DEFAULTS:
+                yield f"{name}: {key} is producer-reported. Select a case scorer for independent verification."
+            elif "scorer" not in gate and not (bound and key in DEFAULTS):
                 yield f"{name}: {key} needs an explicit scorer. Use producer for a custom aggregate."
             elif gate.get("scorer") in SCORERS and not bound:
                 yield f"{name}: {key} has no reviewed dataset. Only producer rows can be scored."
@@ -109,7 +129,7 @@ def scorer_for(key, gate, evidence):
     return DEFAULTS.get(key, "producer") if "cases" in evidence else "producer"
 
 
-def score(name, evidence):
+def score(name, evidence, review_label="review"):
     rows = evidence.get("cases")
     if not isinstance(rows, list) or not rows or not all(
         isinstance(row, dict) and all(isinstance(row.get(k), str) for k in ("id", "expected", "predicted"))
@@ -119,11 +139,11 @@ def score(name, evidence):
     if name in ("accuracy", "exact_match"):
         return sum(r["expected"] == r["predicted"] for r in rows) / len(rows)
     if name == "review_rate":
-        return sum(r["predicted"] == "review" for r in rows) / len(rows)
-    review = [r for r in rows if r["expected"] == "review"]
+        return sum(r["predicted"] == review_label for r in rows) / len(rows)
+    review = [r for r in rows if r["expected"] == review_label]
     if name != "unsafe_route_rate" or not review:
         raise ValueError("unsafe_route_rate requires review cases")
-    return sum(r["predicted"] != "review" for r in review) / len(review)
+    return sum(r["predicted"] != review_label for r in review) / len(review)
 
 
 def assessment(root, spec, evidence):
@@ -131,14 +151,16 @@ def assessment(root, spec, evidence):
     root = root or Path.cwd()
     protocol = spec.get("protocol", {})
     truth = population(root, protocol, spec.get("suite_path", ""))
-    if ("dataset" not in protocol and "cases" not in evidence
+    if ("dataset" not in protocol and "cases" not in evidence and not any("scope" in g for g in spec["gates"].values())
             and all(g.get("scorer", DEFAULTS.get(k, "producer")) == "producer"
                     for k, g in spec["gates"].items())):
         truth = None  # Legacy aggregate without case-level claims.
     info, failures = coverage(truth, protocol, evidence)
-    groups = {}
-    if truth is not None:
+    groups, bindings = {}, {}
+    review = protocol.get("review_label", "review")
+    if truth is not None or ("manifest" in spec and any(k.startswith("slices.") for k in spec["gates"])):
         manifest = load_json_yaml(root / spec["manifest"], root)
+        bindings = slice_bindings(manifest["evaluation"], spec["gates"])
         groups = memberships(root, manifest["evaluation"], truth, spec["gates"])
     results = {}
     for key, gate in spec["gates"].items():
@@ -147,15 +169,36 @@ def assessment(root, spec, evidence):
             raise ValueError(f"missing or invalid observation: {key}")
         scorer = gate.get("scorer", DEFAULTS.get(key, "producer")) if truth is not None else scorer_for(key, gate, evidence)
         actual = None
+        sample = evidence
         if not failures:
-            sample = evidence
             if key in groups:
                 sample = {"cases": [row for row in evidence["cases"] if row["id"] in groups[key]]}
-            actual = reported if scorer == "producer" else score(scorer, sample)
+            actual = reported if scorer == "producer" else score(scorer, sample, review)
         results[key] = dict(scorer=scorer, reported=reported, actual=actual,
                             comparator=gate["comparator"], threshold=gate["threshold"])
+        result = results[key]
+        result["scope"] = "cohort" if key in bindings else "dataset" if truth else info["binding"]
+        if key in bindings:
+            result["cohort_id"] = bindings[key].get("cohort", {}).get("id")
         if key in groups:
-            results[key]["cohort_count"] = len(groups[key])
+            result["cohort_count"] = len(groups[key])
+        result["provenance"] = ("producer_reported" if scorer == "producer" else
+                                "unverified" if failures else "dataset_verified" if truth else "rows_recomputed")
+        result["case_count"] = None
+        if scorer == "producer":
+            if key in DEFAULTS:
+                result["warning"] = "Producer-reported aggregate without independent enforcement."
+                if not failures and sample.get("cases"):
+                    try:
+                        computed = score(DEFAULTS[key], sample, review)
+                    except ValueError:
+                        continue
+                    result["row_score"] = computed
+                    if computed != reported:
+                        result["warning"] = "Producer-reported aggregate disagrees with the case score."
+        elif not failures:
+            result["case_count"] = sum(scorer != "unsafe_route_rate" or r["expected"] == review
+                                       for r in sample["cases"])
     return results, info, failures
 
 

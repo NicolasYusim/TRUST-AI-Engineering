@@ -90,7 +90,7 @@ class UpgradeTests(EvaluationProject):
 
     @unittest.skipUnless(importlib.util.find_spec("pytest"), "install the pytest extra")
     def test_private_parameters_stay_local(self):
-        addresses = ["first@" + "example.invalid", "second@" + "example.invalid"]
+        addresses = ["first@" + "example.invalid", "second@" + "example.invalid", "+1-" + "202-555-0142"]
         source = self.root / "tests/test_agent.py"
         source.write_text("import pytest\n@pytest.mark.parametrize('name', " + repr(addresses) +
                           ")\ndef test_names(name): assert False\n")
@@ -120,7 +120,7 @@ class UpgradeTests(EvaluationProject):
             for output in (out, diagnosis, text, self.report.read_text(), self.sarif.read_text()):
                 self.assertNotIn(raw, output)
         observed = read(self.report)["components"][self.contract]["required_tests"]
-        self.assertEqual(2, len(observed))
+        self.assertEqual(len(addresses), len(observed))
         self.assertEqual({"failed"}, set(observed.values()))
         fingerprints = {json.dumps(r["partialFingerprints"]) for r in read(self.sarif)["runs"][0]["results"]}
         self.assertGreaterEqual(len(fingerprints), 2)
@@ -157,7 +157,7 @@ class UpgradeTests(EvaluationProject):
         for _ in range(2):
             runtime = TicketRuntime(db, self.root)
             try:
-                self.assertEqual(1, runtime.db.execute("PRAGMA user_version").fetchone()[0])
+                self.assertEqual(2, runtime.db.execute("PRAGMA user_version").fetchone()[0])
                 self.assertEqual(0, runtime.db.execute("SELECT COUNT(*) FROM permits WHERE consumed=0").fetchone()[0])
                 self.assertEqual(["0"], [r[0] for r in runtime.db.execute(
                     "SELECT object_id FROM events WHERE event='permit_invalidated'")])
@@ -169,7 +169,7 @@ class UpgradeTests(EvaluationProject):
     def test_unknown_database_version_is_untouched(self):
         file = self.root / "future.db"
         db = sqlite3.connect(file)
-        db.execute("PRAGMA user_version=2")
+        db.execute("PRAGMA user_version=3")
         db.close()
         old = file.read_bytes()
         with self.assertRaisesRegex(ValueError, "unsupported"):

@@ -1,10 +1,12 @@
 """Read-only project diagnostics and the optional component inventory."""
 
 import subprocess
+from collections import Counter
+from pathlib import Path
 
 from .policy import POLICY_PATH, STANDARD_20, normalized_hash, spec_root
-from .schema import load_json_yaml, repository_file, sha256_file
-from .evidence import tests_for_file
+from .schema import load_json_yaml, repository_file, sha256_file, strict_json
+from .evidence import subject_paths, tests_for_file
 from .protocol import scorer_warnings
 from .privacy import emit, sensitive
 
@@ -71,28 +73,92 @@ def placeholders(value, path="$"):
         yield f"Review generated text in {path}."
 
 
-def privacy_errors(root, paths):
+def referenced_metadata(root, paths):
+    """Inventory data files without opening ignored local runs or executing code."""
+    from .framework import _saved_paths
+
     files = set(paths)
+    files.update((root / "case-studies/runs").rglob("*.json*"))
+    files.update((spec_root(root) / "exceptions").glob("*.yaml"))
+
+    def include(ref, *, structured=False):
+        if not isinstance(ref, str) or (not structured and Path(ref).suffix.lower() not in (
+                ".json", ".jsonl", ".yaml", ".yml", ".txt", ".csv", ".tsv", ".toml", ".ini", ".md")):
+            return
+        if Path(ref).is_absolute() or ".." in Path(ref).parts:
+            return
+        files.add(root / ref)
+
+    for path in (spec_root(root) / "exceptions").glob("*.yaml"):
+        try:
+            source, error = repository_file(root, path.relative_to(root).as_posix())
+            if not error:
+                for ref in load_json_yaml(source, root).get("evidence", []):
+                    include(ref)
+        except (ValueError, AttributeError, TypeError):
+            continue
+
     for path in paths:
-        data = load_json_yaml(path, root)
         if path.with_name("control-tests.json").is_file():
             files.add(path.with_name("control-tests.json"))
         try:
+            data = load_json_yaml(path, root)
             evaluation = data["evaluation"]
-            references = [evaluation["suite"]["evidence"]]
-            references.extend(p["protocol"] for p in evaluation.get("generation", {}).get("profiles", {}).values())
-            for ref in references:
-                source, error = repository_file(root, ref)
+            for ref in subject_paths(data) | _saved_paths(data):
+                include(ref)
+            for item in evaluation["slices"]:
+                include(item.get("cohort", {}).get("path"), structured=True)
+            for profile in evaluation.get("generation", {}).get("profiles", {}).values():
+                include(profile["protocol"])
+                source, error = repository_file(root, profile["protocol"])
                 if not error:
                     files.add(source)
-        except (KeyError, TypeError, AttributeError):
-            continue  # Normal validation diagnoses malformed declarations.
-    for file in sorted(files):
-        source, error = repository_file(root, file.relative_to(root).as_posix())
+                    protocol = load_json_yaml(source, root)
+                    include(protocol.get("suite_path"))
+                    include(protocol.get("dataset", {}).get("path"), structured=True)
+                    for ref in protocol.get("inputs", []):
+                        include(ref)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue  # Validation separately diagnoses malformed declarations.
+    return files
+
+
+def privacy_errors(root, paths):
+    for file in sorted(referenced_metadata(root, paths)):
+        relative = file.relative_to(root).as_posix()
+        source, error = repository_file(root, relative)
         if error:
             yield "Cannot verify privacy of a referenced metadata file."
-        elif sensitive(load_json_yaml(source, root)):
-            yield f"{file.relative_to(root)} contains possibly sensitive metadata. Review test IDs and settings."
+            continue
+        try:
+            text = source.read_text(encoding="utf-8")
+            if source.suffix == ".jsonl":
+                private = any(sensitive(strict_json(line)) for line in text.splitlines() if line.strip())
+            elif source.suffix in (".yaml", ".json", ".yml") or text.lstrip().startswith(("{", "[")):
+                private = sensitive(strict_json(text))
+            else:
+                private = sensitive(text)
+        except (ValueError, RecursionError):
+            # Auxiliary files may be free-form text.
+            private = sensitive(source.read_text(encoding="utf-8", errors="replace"))
+        if private:
+            yield f"{relative} contains possibly sensitive metadata. Review test IDs and settings."
+
+
+def evidence_warnings(root, path, manifest):
+    from .framework import _bind_saved_tests, _bindings, _control_entries
+
+    declared = subject_paths(manifest) | {manifest["evaluation"]["suite"]["evidence"]}
+    extra = {f for _, control in _control_entries(manifest) for f in control.get("evidence", [])} - declared
+    for file in sorted(extra):
+        if Path(file).suffix.lower() in {".py", ".json", ".jsonl", ".yaml", ".yml", ".toml", ".ini",
+                                        ".txt", ".csv", ".onnx", ".pt", ".bin", ".safetensors", ".jinja", ".j2"}:
+            yield f"{file} is outside the saved fingerprint. Declare model inputs in implementation.dependencies."
+    _bind_saved_tests(path, root, manifest)
+    counts = Counter(i for _, ids, _ in _bindings(manifest) if len(ids) == 1 for i in ids)
+    for test, count in counts.items():
+        if count >= 5:
+            yield f"{count} controls rely solely on {test}. Review the assertions for each control."
 
 
 def doctor(root, paths, strict, *, privacy=False):
@@ -130,7 +196,7 @@ def doctor(root, paths, strict, *, privacy=False):
         manifest = load_json_yaml(path, root)
         evaluation = manifest["evaluation"]
         suite = evaluation["suite"]
-        advice = []
+        advice = list(evidence_warnings(root, path, manifest))
         artifact = load_json_yaml(root / suite["evidence"], root)
         if artifact["schema_version"] == "1.1":
             advice.append("Legacy evidence 1.1 lacks measurement contracts. Re-evaluate for 1.2.")

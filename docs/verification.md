@@ -52,11 +52,11 @@ Older 1.1 results remain readable with `measurement_binding: legacy`. The verifi
 
 ## Score a profile from individual predictions
 
-Use a [version 1.0 protocol](../schema/protocol.schema.json) for new evaluations. Declare each scorer, keep producer-specific options in `settings` and add a dataset for case scores. An example for a two-label classifier follows.
+Use a [version 1.1 protocol](../schema/protocol.schema.json) for new evaluations. Declare each scorer, keep producer-specific options in `settings` and add a dataset for case scores. An example for a two-label classifier follows.
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "labels": ["accept", "review"],
   "dataset": {
     "path": "evals/cases.json",
@@ -66,7 +66,7 @@ Use a [version 1.0 protocol](../schema/protocol.schema.json) for new evaluations
     "allow_extra_cases": false
   },
   "gates": {
-    "metrics.accuracy": {"scorer": "exact_match", "comparator": ">=", "threshold": 0.9}
+    "metrics.accuracy": {"scorer": "exact_match", "scope": "dataset", "comparator": ">=", "threshold": 0.9}
   }
 }
 ```
@@ -87,6 +87,43 @@ Unversioned protocols retain custom top-level options. With case rows, the stand
 The `case_coverage` object reports `binding`, `expected`, `received`, `missing` and `extra`. Only `dataset` checks completeness against a reviewed population. With `rows`, the original labels and completeness depend on the producer. With `producer`, only aggregate values and required tests are available. Counts without a reference are null. A producer can still read the labels, so use an independent evaluation process if prediction provenance matters.
 
 JSON `required_runs[].gates` and `trust compare` include the scorer, reported and verified values, comparator and threshold. Comparison can succeed as a command while describing a failed evaluation. Use `check --require-run` to gate a merge.
+
+### Choose the population for each gate
+
+Protocol 1.1 requires an explicit `scope`. Use `dataset` for the full population. To evaluate a reviewed subset, declare a slice in the manifest with result key `slices.group`, cohort ID `first` and a membership file. Add a gate under `gates` for the same key.
+
+```json
+{
+  "slices.group": {
+    "scorer": "exact_match",
+    "scope": "cohort",
+    "cohort_id": "first",
+    "comparator": ">=",
+    "threshold": 0.75
+  }
+}
+```
+
+With one error in four cases the full score is 0.75. If the error falls in a two-case slice, that slice scores 0.5 and blocks this gate. Lint rejects unrecognized `slices.*` names, surrounding whitespace and conflicting cohort IDs before a producer starts. Version 1.0 and unversioned protocols can still identify a cohort implicitly by its exact result key. Keep existing protocols unchanged to reuse compatible historical runs.
+
+Set `review_label` to use a different class for review, such as `manual`. The label must belong to the vocabulary when one is declared. The same class drives both routing scores and the comparison. A saved measurement with unit `ratio` uses 0 to 1, and `percent` uses 0 to 100, including endpoints. When the saved JSON or JSON Lines suite exposes case IDs, the verifier checks that each 1.2 cohort is a proper subset.
+
+For each gate, inspect `scope`, `cohort_id` where applicable, `case_count` and `provenance`. The count is the denominator used for recomputation. For unsafe routing it counts only cases requiring review. A null count means the verifier did not compute a score.
+
+| Provenance | Meaning |
+| --- | --- |
+| `dataset_verified` | Recomputed after verifying reviewed IDs and expected labels |
+| `rows_recomputed` | Recomputed using only the producer's rows |
+| `producer_reported` | Used the declared aggregate. Standard metric names carry a warning and a diagnostic row score when possible. |
+| `unverified` | Invalid case evidence prevented recomputation |
+
+Use `check --require-dataset` to require complete reviewed case coverage, and `--require-independent-scoring` to require recomputation for every gate. Both options apply to every selected run and require at least one `--require-run`. Together they require dataset-verified scoring. Custom aggregates continue to work by default. Neither flag authenticates the origin of predictions.
+
+## Require executable controls
+
+A tier or authority rule in `policies/risk-tiers.yaml` can set `"required_executable_controls": ["authority.confirmation", "authority.idempotency"]`. Each named control must be enforced with explicit required test IDs in the manifest or a reviewed binding file. Include only controls applicable to every affected component. Documentary controls such as a runbook can retain artifact evidence. Changing a policy changes the profile fingerprint.
+
+Coverage reports count both control mappings and distinct test IDs. Doctor recommends reviewing any single test that is the only test for five or more controls in one component. It also flags likely model inputs cited as evidence outside the saved fingerprint. Review the file's role before adding it to `implementation.dependencies`. Adding an input requires a new measurement.
 
 ## Pin the component inventory
 

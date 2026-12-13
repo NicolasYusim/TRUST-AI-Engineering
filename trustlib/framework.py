@@ -362,6 +362,11 @@ def _risk_and_authority_errors(
     required_controls.extend(tier.get("required_controls", []))
     authority_policy = policy.get("authority_controls", {}).get(authority_mode, {})
     required_controls.extend(authority_policy.get("required_controls", []))
+    for control_path in sorted(set(tier.get("required_executable_controls", [])
+                                   + authority_policy.get("required_executable_controls", []))):
+        control = dict(_control_entries(manifest)).get(control_path, {})
+        if control.get("status") != "enforced" or not control.get("test_ids"):
+            errors.append(f"$.{control_path}: policy requires an enforced control with explicit test IDs")
     for control_path in dict.fromkeys(required_controls):
         try:
             status = dotted_get(manifest, f"{control_path}.status")
@@ -667,6 +672,12 @@ def _evaluation_contract_errors(manifest: dict[str, Any], check_observed: bool =
                 f"{observed!r} does not satisfy {comparator_name} {threshold!r}"
             )
 
+    for metric in [*metrics.values(), *evaluation["slices"]]:
+        maximum = {"ratio": 1, "percent": 100}.get(metric["unit"].strip().lower())
+        if maximum is not None:
+            for field in ("observed", "threshold"):
+                if not 0 <= metric[field] <= maximum:
+                    errors.append(f"$.evaluation: {metric['result_key']} {field} outside [0, {maximum}]")
     populations = {_identity(suite["population"])}
     results = {m["result_key"] for m in metrics.values()}
     cohorts = set()
@@ -813,7 +824,9 @@ def lint_manifest(
         )
 
     semantic_errors: list[str] = []
-    if selected_profile is None:
+    tier = policy["tiers"].get(manifest["risk"]["consequence_tier"], {})
+    mode = policy["authority_controls"].get(manifest["authority"]["mode"], {})
+    if selected_profile is None or any(rule.get("required_executable_controls") for rule in (tier, mode)):
         try:
             _bind_saved_tests(path, root, manifest)
         except ValueError as exc:
@@ -1073,6 +1086,10 @@ def _verify_evaluation(
                 continue
             if type(result) not in (int, float) or not math.isfinite(result):
                 errors.append(f"{label}: {field}: evidence result must be a finite number")
+                continue
+            maximum = {"ratio": 1, "percent": 100}.get(metric["unit"].strip().lower())
+            if maximum is not None and not 0 <= result <= maximum:
+                errors.append(f"{label}: {field}: evidence result outside [0, {maximum}]")
                 continue
             if not math.isclose(result, metric["observed"], rel_tol=1e-12, abs_tol=1e-12):
                 errors.append(Finding(
@@ -1560,11 +1577,14 @@ def docs_errors(root: Path = ROOT) -> list[str]:
 def coverage_markdown(root: Path = ROOT) -> str:
     manifests = []
     bindings = Counter()
+    unique_tests = set()
     for path in manifest_paths(root):
         manifest = load_json_yaml(path, root)
         _bind_saved_tests(path, root, manifest)
         manifests.append(manifest)
-        bindings.update(mode for _, _, mode in _bindings(manifest))
+        for _, ids, mode in _bindings(manifest):
+            bindings[mode] += 1
+            unique_tests.update(ids)
     tier_counts: Counter[str] = Counter()
     authority_counts: Counter[str] = Counter()
     exception_count = 0
@@ -1608,6 +1628,7 @@ def coverage_markdown(root: Path = ROOT) -> str:
         "## Evidence for enforced controls",
         "",
         f"- Explicit test IDs: {bindings['explicit']}",
+        f"- Distinct test IDs across mapped controls: {len(unique_tests)}",
         f"- Tests inferred from files: {bindings['inferred']}",
         f"- Artifact references only: {bindings['artifact_only']}",
         "",

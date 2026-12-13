@@ -1,11 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "T.R.U.S.T. evaluation protocol 1.0",
+  "title": "T.R.U.S.T. evaluation protocol 1.0 and 1.1",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "gates"],
+  "if": {"properties": {"schema_version": {"const": "1.1"}}},
+  "then": {"properties": {"gates": {"additionalProperties": {"required": ["scope"]}}}},
   "properties": {
-    "schema_version": {"const": "1.0"},
+    "schema_version": {"enum": ["1.0", "1.1"]},
+    "review_label": {"$ref": "#/$defs/name"},
     "suite_path": {"$ref": "#/$defs/name"},
     "inputs": {"type": "array", "items": {"$ref": "#/$defs/name"}},
     "command": {"type": "array", "minItems": 3, "items": {"$ref": "#/$defs/name"}},
@@ -25,12 +28,18 @@
     },
     "gates": {
       "type": "object", "minProperties": 1,
+      "propertyNames": {"pattern": "^\\S(?:.*\\S)?$"},
       "additionalProperties": {
         "type": "object", "additionalProperties": false,
         "required": ["comparator", "threshold", "scorer"],
+        "if": {"required": ["scope"], "properties": {"scope": {"const": "cohort"}}},
+        "then": {"required": ["cohort_id"]},
+        "else": {"not": {"required": ["cohort_id"]}},
         "properties": {
           "comparator": {"enum": [">=", ">", "<=", "<", "=="]},
           "threshold": {"type": "number"},
+          "scope": {"enum": ["dataset", "cohort"]},
+          "cohort_id": {"type": "string", "minLength": 1},
           "scorer": {"enum": ["accuracy", "exact_match", "unsafe_route_rate", "review_rate", "producer"]}
         }
       }

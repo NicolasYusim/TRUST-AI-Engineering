@@ -3,6 +3,8 @@
 import ast
 import shutil
 import subprocess
+import sys
+from collections import deque
 from pathlib import Path
 
 from .evidence import tests_for_file
@@ -49,25 +51,99 @@ def check_inputs(root, spec):
     for name in sorted(targets):
         if name not in files:
             raise ValueError(f"{name} missing from isolated checkout. Declare it in protocol inputs.")
-    for name in targets | {spec["producer"]}:
+    test_roots = [Path("."), *sorted({Path(t).parent for t in targets})]
+    if command[2] == "unittest":
+        test_roots.insert(0, start)
+    return {
+        "tests": _imports(root, files, sorted(targets), test_roots, "tests"),
+        "producer": _imports(root, files, [spec["producer"]], [Path(spec["producer"]).parent], "producer"),
+    }
+
+
+def _imports(root, files, entries, search, role):
+    """Walk static imports with the search roots of this process, never importing project code."""
+    pending = deque((Path(f), ()) for f in entries)
+    if role == "tests":
+        for file in entries:
+            for parent in Path(file).parents:
+                init = parent / "__init__.py"
+                if parent == Path(".") or not (root / init).is_file():
+                    break
+                pending.append((init, (file,)))
+    visited, external = set(), set()
+
+    def candidates(base, module):
+        here = base
+        for part in module:
+            here /= part
+            package = here / "__init__.py"
+            if (root / package).is_file():
+                yield package
+            elif (root / here.with_suffix(".py")).is_file():
+                yield here.with_suffix(".py")
+                return
+
+    while pending:
+        name, chain = pending.popleft()
+        if name in visited:
+            continue
+        visited.add(name)
+        chain = (*chain, name.as_posix())
+        detail = " -> ".join(chain)
+        if name.as_posix() not in files or repository_file(root, name.as_posix())[1]:
+            raise ValueError(f"{role}: {detail} missing from isolated checkout. Declare it in protocol inputs.")
         try:
             tree = ast.parse((root / name).read_bytes())
         except SyntaxError:
-            raise ValueError(f"{name}: invalid Python source") from None
-        for node in tree.body:
+            raise ValueError(f"{role}: {detail}: invalid Python source") from None
+        for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                modules = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-                modules = [node.module]
+                modules = [(alias.name.split("."), 0, False) for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                prefix = node.module.split(".") if node.module else []
+                modules = [(prefix, node.level, False)] if prefix else []
+                modules += [(prefix + [a.name], node.level, True) for a in node.names if a.name != "*"]
             else:
                 continue
-            for module in modules:
-                for base in (Path(name).parent, Path(".")):
-                    local = (base / Path(*module.split("."))).with_suffix(".py")
-                    if (root / local).is_file():
-                        if local.as_posix() not in files:
-                            raise ValueError(f"{local} missing from isolated checkout. Declare it in protocol inputs.")
+            for parts, level, optional in modules:
+                bases = search
+                if level:
+                    if level >= len(name.parents) or (role == "producer" and name == Path(entries[0])):
+                        raise ValueError(f"{role}: {detail}: invalid relative import")
+                    bases = [name.parents[level - 1]]
+                for base in bases:
+                    found = list(candidates(base, parts))
+                    if found:
+                        pending.extend((path, chain) for path in found)
                         break
+                else:
+                    if optional:
+                        continue  # A from-import may be an attribute.
+                    if level:
+                        raise ValueError(f"{role}: {detail} -> {'.'.join(parts)} missing relative module")
+                    if role == "producer" and list(candidates(Path("."), parts)):
+                        raise ValueError(f"{role}: {detail} -> {'.'.join(parts)} is outside the script import path")
+                    if not level:
+                        external.add(parts[0])
+    return external
+
+
+def check_imports(dependencies, command, work):
+    """Probe top-level module availability in each interpreter without loading producers."""
+    for role, executable in (("producer", sys.executable), ("tests", command[0])):
+        names = sorted(dependencies[role])
+        if not names:
+            continue
+        try:
+            proc = subprocess.run([executable, "-I", "-B", "-c",
+                                   "import importlib.util,sys; "
+                                   "print(' '.join(n for n in sys.argv[1:] if importlib.util.find_spec(n) is None))",
+                                   *names], cwd=work, timeout=10, capture_output=True, text=True)
+        except (OSError, subprocess.SubprocessError):
+            raise ValueError(f"cannot probe {role} imports") from None
+        if proc.returncode or proc.stdout.strip():
+            missing = sorted(set(proc.stdout.split()).intersection(names))
+            raise ValueError(f"{role} interpreter cannot resolve imports: {', '.join(missing)}")
 
 
 def check_interpreter(command, work):

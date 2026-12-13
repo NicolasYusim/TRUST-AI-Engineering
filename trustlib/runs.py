@@ -19,7 +19,7 @@ from .schema import load_json_yaml, repository_file, sha256_file, strict_json, v
 from .reporting import runner_detail
 from .policy import installed_specs_root, spec_root
 from .protocol import assessment, profile_contract
-from .preflight import check_inputs, check_interpreter, copy_inputs
+from .preflight import check_imports, check_inputs, check_interpreter, copy_inputs
 from .workspace import run_warning
 
 
@@ -87,13 +87,15 @@ def specification(root, manifest_path, profile_name=None):
             "command": command, "test_ids": tests, "gates": gates}
 
 
-def preflight(root, manifest_path, name=None, *, collect=False):
+def preflight(root, manifest_path, name=None, *, collect=False, imports=False):
     spec = specification(root, manifest_path, name)
-    check_inputs(root, spec)
+    dependencies = check_inputs(root, spec)
     with tempfile.TemporaryDirectory(prefix="trust-preflight-") as work:
         checkout = Path(work) / "inputs"
         copy_inputs(root, spec, checkout)
         check_interpreter(spec["command"], work)
+        if imports:
+            check_imports(dependencies, spec["command"], work)
         if collect:
             command = list(spec["command"])
             if command[2] == "pytest":

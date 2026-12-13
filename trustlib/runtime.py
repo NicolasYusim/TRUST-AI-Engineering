@@ -14,7 +14,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from .runs import digest, verify_run
+from .runs import digest, local_file, verify_run
 
 
 class Denied(ValueError):
@@ -58,9 +58,9 @@ class TicketRuntime:
 
     def _migrate(self):
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version > 1:
+        if version > 2:
             raise ValueError("unsupported ticket store version")
-        if version == 1:
+        if version == 2:
             return
         # executescript would commit the transaction before running the DDL.
         for statement in SCHEMA.split(";"):
@@ -71,12 +71,21 @@ class TicketRuntime:
             if field not in {row["name"] for row in self.db.execute(f"PRAGMA table_info({table})")}:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {field} INTEGER NOT NULL DEFAULT {default}")
                 missing_revision = True
-        if missing_revision:
-            outstanding = self.db.execute("SELECT id FROM permits WHERE consumed=0").fetchall()
-            self.db.execute("UPDATE permits SET consumed=1 WHERE consumed=0")
+        # 0.2.5 assigned zero to inherited permits. 0.2.6 kept this default
+        # when both columns existed. Only its own -1 default excludes that path.
+        default = next(row["dflt_value"] for row in self.db.execute("PRAGMA table_info(permits)")
+                       if row["name"] == "ticket_revision")
+        if missing_revision or default != "-1":
+            outstanding = self.db.execute(
+                "SELECT id FROM permits WHERE consumed=0 AND (? OR ticket_revision<=0)", (missing_revision,)
+            ).fetchall()
             for row in outstanding:
-                self._log("permit_invalidated", row["id"], "ticket revision unavailable at migration")
-        self.db.execute("PRAGMA user_version=1")
+                self.db.execute("UPDATE permits SET consumed=1 WHERE id=?", (row["id"],))
+                self._log("permit_invalidated", row["id"], "ticket revision ambiguous at migration")
+        # A verified run UUID already binds the canonical manifest. Keep historical
+        # rows for receipts and share revocation across all old path aliases.
+        self.db.execute("CREATE INDEX IF NOT EXISTS claims_run ON claims(run_id)")
+        self.db.execute("PRAGMA user_version=2")
 
     def close(self):
         self.db.close()
@@ -98,7 +107,11 @@ class TicketRuntime:
     def add_ticket(self, tenant, ticket, queue):
         self.db.execute("INSERT INTO tickets(tenant,ticket,queue) VALUES (?,?,?)", (tenant, ticket, queue))
 
+    def _manifest(self, manifest):
+        return local_file(self.root, manifest).relative_to(self.root).as_posix()
+
     def grant(self, actor, tenant, queue, manifest, profile):
+        manifest = self._manifest(manifest)
         with self.transaction():
             self.db.execute("INSERT OR REPLACE INTO grants VALUES (?,?,?,?,?,?)",
                             (actor, tenant, queue, manifest, profile, str(uuid.uuid4())))
@@ -114,8 +127,11 @@ class TicketRuntime:
         if record["status"] != "passed":
             raise Denied("evaluation failed its gates")
         spec = record["spec"]
+        manifest = spec["manifest"]
         with self.transaction():
-            existing = self.db.execute("SELECT id FROM claims WHERE manifest=? AND run_id=?", (manifest, run_id)).fetchone()
+            existing = self.db.execute(
+                "SELECT id FROM claims WHERE run_id=? ORDER BY rowid LIMIT 1", (run_id,)
+            ).fetchone()
             if existing:
                 return existing["id"]
             revision = str(uuid.uuid4())
@@ -137,18 +153,23 @@ class TicketRuntime:
         claim = self.db.execute("SELECT * FROM claims WHERE id=?", (revision,)).fetchone()
         if not claim:
             raise Denied("unknown claim revision")
-        if claim["revoked"]:
-            raise Denied(f"revoked claim {revision}: {claim['revoked']}")
-        grant = self.db.execute("SELECT version FROM grants WHERE actor=? AND tenant=? AND queue=? AND manifest=? AND profile=?",
-                                (actor, tenant, queue, claim["manifest"], claim["profile"])).fetchone()
+        revoked = self.db.execute("SELECT revoked FROM claims WHERE run_id=? AND revoked IS NOT NULL LIMIT 1",
+                                  (claim["run_id"],)).fetchone()
+        if revoked:
+            raise Denied(f"revoked claim {revision}: {revoked['revoked']}")
+        grant = self.db.execute("SELECT version, manifest FROM grants WHERE actor=? AND tenant=? AND queue=? AND profile=?",
+                                (actor, tenant, queue, claim["profile"])).fetchone()
         if not grant:
             raise Denied("no current grant for actor, tenant, queue and evaluation profile")
         if not self.db.execute("SELECT 1 FROM tickets WHERE tenant=? AND ticket=?", (tenant, ticket)).fetchone():
             raise Denied("unknown ticket in tenant")
         try:
             record = verify_run(self.root, claim["manifest"], claim["run_id"])
+            granted_path = self._manifest(grant["manifest"])
         except (OSError, ValueError, KeyError) as exc:
             raise Denied(f"claim {revision} is stale: {exc}") from exc
+        if granted_path != record["spec"]["manifest"]:
+            raise Denied("grant belongs to another manifest")
         if record["sha256"] != claim["digest"] or digest(record["spec"]) != claim["subject"] or record["status"] != "passed":
             raise Denied("claim evidence has changed")
         return grant["version"]

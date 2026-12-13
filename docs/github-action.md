@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: '3.13'
       # Install your project and test dependencies here.
-      - uses: NicolasYusim/TRUST-AI-Engineering@v0.2.6
+      - uses: NicolasYusim/TRUST-AI-Engineering@v0.2.7
         id: trust
         with:
           sarif: 'true'
@@ -45,10 +45,15 @@ The optional `require-run` input accepts one `component:profile=run-id` per line
 
 ```yaml
 with:
+  public: 'true'
+  require-dataset: 'true'
+  require-independent-scoring: 'true'
   require-run: |
     support-ticket-triage:sol=0d989a7b-da5b-45bb-afde-03b55627365a
     support-ticket-triage:astra=9a53c912-6583-4880-b6bb-a5ad3ba0d9fc
 ```
+
+All three switches default to `false`. Use `public` for pseudonymous pytest parameters. The two scoring options require at least one selected run. Together they require reviewed case coverage and independent calculation of every gate. The action writes `gh-RUN_ID-ATTEMPT` to the JSON invocation ID and SARIF automation ID. Each check also has a distinct UUID.
 
 Supply each [record](evaluation-runs.md#require-a-specific-run-in-ci) in the checkout before this step. Every requested run must match its profile and pass. The action never generates a new evaluation.
 

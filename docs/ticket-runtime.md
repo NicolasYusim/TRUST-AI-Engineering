@@ -39,6 +39,8 @@ Each permit also records the ticket revision. A successful transfer increments t
 
 ## Upgrading the store
 
-Stop older writers and back up the database before opening it with 0.2.6. The controller uses a dedicated SQLite database with `PRAGMA user_version` set to 1. It rejects newer versions. It migrates unversioned stores in a single write transaction.
+Stop older writers and back up the dedicated SQLite store before opening it with 0.2.7. The controller migrates versions 0 and 1 to `PRAGMA user_version=2` under a single write transaction. Keep older binaries away from an upgraded store.
 
-When either revision column is missing, outstanding permits have no reliable snapshot. The migration closes them and records a `permit_invalidated` event for each. Review the current queue and request a new permit. Completed operations and receipts remain available. A 0.2.5 store with both columns retains its revision checks and permits. If 0.2.5 already migrated an older database, its default revision zero cannot distinguish inherited permits from genuine new ones. Withdraw and reissue affected grants before resuming writes in that case. Use the controller for every ticket update.
+When revision columns are missing, the controller closes all outstanding permits. A store opened by 0.2.5 can carry a default revision of zero even after a later upgrade to 0.2.6. In these stores every outstanding zero-revision permit is ambiguous, including genuine first permits. The migration retires them once. It preserves later revisions, completed operations and receipts. Check the `permit_invalidated` events, review the current queue and issue fresh permits where needed.
+
+A run identifies its verified manifest. Equivalent relative paths return one claim ID. Historical claim IDs remain available for receipts and revocation of any alias blocks the same run. Use the controller for every ticket update.

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [0.2.7] - 2026-12-13
+
+- Bind protocol 1.1 gates to the dataset or a named cohort. Check saved cohort IDs and metric ranges, support custom review labels and report score provenance and denominators.
+- Add optional dataset and scoring requirements to the CLI and Action. Policy rules can require explicit executable controls. Coverage now counts distinct test IDs.
+- Follow transitive local imports before evaluation. Probe interpreter dependencies with `--check-imports`. Warn about likely model inputs outside the saved fingerprint.
+- Expand privacy checks, add `--public` and refresh writable reports on invalid check arguments. Correlate reports with a CI invocation ID.
+- Exercise graph traversal order, source attribution, cache separation, validation and transaction failures in the reference suite.
+- Retire ambiguous permits from multi-step SQLite upgrades and apply revocations across path aliases. Read the [migration guide](docs/migration-0.2.md) before opening a store.
+
 ## [0.2.6] - 2026-12-13
 
 - Verify case coverage, labels and slice membership against reviewed datasets. Report missing and extra cases in CI and show coverage in comparisons.

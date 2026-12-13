@@ -1,13 +1,19 @@
-# Upgrade an existing project to 0.2.6
+# Upgrade an existing project to 0.2.7
 
 Install the release in your project environment if you import `trustlib`.
 
 ```sh
-python -m pip install --upgrade trust-ai-engineering==0.2.6
+python -m pip install --upgrade trust-ai-engineering==0.2.7
 trust --version
 ```
 
 The PyPI distribution is `trust-ai-engineering`. The executable is `trust`.
+
+## From 0.2.6
+
+1. Stop SQLite writers, back up the database and review the [store upgrade](ticket-runtime.md#upgrading-the-store). Check the migration events for permits that require reissue.
+2. Run `trust lint --strict` and `trust doctor --strict --privacy`. Fix unknown slice keys, out-of-range ratios and invalid cohort membership. Review producer-only metrics and test bindings. The release reads manifest 2.1, evidence 1.1 and 1.2, and compatible 1.0 runs. The original Sol and Astra records still verify offline.
+3. For new evaluations, choose [protocol 1.1](verification.md#choose-the-population-for-each-gate). Changing the protocol, policy or declared inputs requires fresh evaluation. Enable the new scoring requirements only after selecting compatible runs. The CLI keeps the existing check defaults.
 
 ## From 0.2.5
 
@@ -42,7 +48,7 @@ If `pipx list` shows a previous T.R.U.S.T. installation from this repository und
 
 ```sh
 pipx uninstall trust-ai
-pipx install trust-ai-engineering==0.2.6
+pipx install trust-ai-engineering==0.2.7
 trust --version
 trust demo
 ```
@@ -66,7 +72,7 @@ The suite path and SHA-256 identify the primary file. The component fingerprint 
 
 ## Migrating from 0.1.0
 
-1. Install the 0.2.6 wheel in the environment running the CLI. From the external project root, run `trust init`. It upgrades the byte-identical 0.1.0 component schema. If the project customized its local specs, reconcile the reported files with the new wheel's `share/trust-ai-engineering/` directory and preserve local policy decisions.
+1. Install the 0.2.7 wheel in the environment running the CLI. From the external project root, run `trust init`. It upgrades the byte-identical 0.1.0 component schema. If the project customized its local specs, reconcile the reported files with the new wheel's `share/trust-ai-engineering/` directory and preserve local policy decisions.
 2. Set the component manifest's `schema_version` to `2.1`. Run its declared unittest command with `-v` and use full IDs such as `test_classifier.ClassifierTests.test_classification` throughout the suite, blocking metrics, slices and result mappings. Use the module names from the same discovery root as CI.
 3. Review the files listed in `implementation.code` and `implementation.tests`. Add any other inputs to `implementation.dependencies`, including data, helpers, model configuration, prompts, tool schemas or policy files used for this claim. The suite path is included automatically. Store provider IDs and inference settings in versioned configuration files. The fingerprint covers the declared file contents.
 4. For each operational setting with a measured basis, keep the policy choice in `value`. Record its observed value, method and result key, and include the corresponding observation in the measurement artifact. See [evidence labels](evidence-labels.md).

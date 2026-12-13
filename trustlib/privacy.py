@@ -2,18 +2,26 @@
 
 import hashlib
 import re
+from contextvars import ContextVar
+
+PUBLIC = ContextVar("trust_public", default=False)
 
 SENSITIVE = re.compile(
     r"[\w.%+-]+@[\w.-]+\.[a-z]{2,}"
     r"|(?:/(?:users|home)/|[a-z]:[\\/]+users[\\/]+)[^\]\r\n\"']+"
+    r"|(?<![\w-])(?:\+\d{1,3}[ .()-]*)?(?:\(\d{2,4}\)|\d{2,4})[ .-]\d{3}[ .-]\d{2}[ .-]?\d{2}(?![\w-])"
+    r"|\+\d(?:[ ().-]{0,2}\d){9,14}(?!\d)"
+    r"|(?<![\w-])\d{10,11}(?![\w-])"
+    r"|(?:https?|wss?)://[^\s\]\x22\x27]*[?&](?:sig|signature|token|key|auth|access_token|x-amz-signature)=[^\s\]\x22\x27]+"
+    r"|(?:https?|wss?)://(?:localhost|[\w.-]+\.(?:local|internal|private)|(?:127|10)\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(?:[:/?#]\S*)?"
     r"|(?:gh[pousr]_|github_pat_|pypi-|sk-)[a-z0-9_-]{16,}"
-    r"|(?:password|api[_-]?key|secret|access[_-]?token|token|signature)=[^\s&\]\"']+"
+    r"|(?:password|api[_-]?key|secret|access[_-]?token|token|signature|sig|x-amz-signature|session[_-]?id|cookie|auth|private[_-]?key)\s*[=:]\s*[^\s&\]\"']+"
     r"|bearer\s+[\w.+/=-]{8,}"
     r"|[a-z][\w+.-]*://[^\s/:]+:[^\s@]+@"
     r"|-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----",
     re.IGNORECASE,
 )
-PRIVATE_KEY = re.compile(r"(?:api[_-]?key|password|secret|token|access[_-]?token|authorization|cookie)", re.I)
+PRIVATE_KEY = re.compile(r"(?:api[_-]?key|password|secret|(?:access[_-]?|refresh[_-]?|id[_-]?)?token|authorization|cookie|private[_-]?key|session[_-]?id|client[_-]?secret|signature)", re.I)
 PARAMETER = re.compile(r"\[[^\[\]\n]*\]")
 
 
@@ -22,9 +30,12 @@ def _alias(value):
 
 
 def redact(value):
-    if not SENSITIVE.search(value):
+    if not PUBLIC.get() and not SENSITIVE.search(value):
         return value
     # Hide the entire parameter group when one of its fields looks private.
+    if PUBLIC.get():
+        # pytest parameter IDs may themselves contain brackets.
+        value = re.sub(r"(::[^\s\[]+)\[([^\n]*)\]", lambda m: m[1] + "[" + _alias(m[2]) + "]", value)
     value = PARAMETER.sub(lambda m: "[" + _alias(m[0]) + "]" if SENSITIVE.search(m[0]) else m[0], value)
     return SENSITIVE.sub(lambda m: _alias(m[0]), value)
 

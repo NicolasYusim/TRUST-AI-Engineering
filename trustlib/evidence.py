@@ -67,6 +67,7 @@ def check_measurements(manifest, seen):
 
 def measurement_contracts(manifest: dict, root: Path) -> dict:
     """Capture the meaning of each saved measurement at evaluation time."""
+    from .datasets import suite_ids
     from .schema import strict_json
 
     evaluation = manifest["evaluation"]
@@ -74,6 +75,7 @@ def measurement_contracts(manifest: dict, root: Path) -> dict:
     check_measurements(manifest, {})
     contracts = {}
     seen = set()
+    universe = suite_ids(root, suite["path"]) if evaluation["slices"] else None
     metrics = [(f"blocking_metrics.{key}", item) for key, item in evaluation["blocking_metrics"].items()]
     metrics += [(f"slices.{s['result_key']}", s) for s in evaluation["slices"]]
     for key, metric in metrics:
@@ -100,6 +102,8 @@ def measurement_contracts(manifest: dict, root: Path) -> dict:
             if not all(isinstance(i, str) and i.strip() for i in ids) or len(set(ids)) != len(ids):
                 raise ValueError(f"{key}: expected unique case IDs")
             identity = frozenset(ids)
+            if universe is not None and not identity < universe:
+                raise ValueError(f"{key}: expected a proper subset of saved dataset IDs")
             if identity in seen:
                 raise ValueError(f"{key}: multiple slices have the same case IDs")
             seen.add(identity)

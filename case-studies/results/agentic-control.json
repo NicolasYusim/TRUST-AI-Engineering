@@ -1,6 +1,6 @@
 {
   "schema_version": "1.2",
-  "evaluated_at": "2026-12-11",
+  "evaluated_at": "2026-12-13",
   "suite": {
     "path": "tests/test_examples.py",
     "sha256": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
@@ -13,7 +13,7 @@
     "-s",
     "tests",
     "-p",
-    "test_examples.py",
+    "test_examples*.py",
     "-v"
   ],
   "test_ids": [
@@ -23,7 +23,8 @@
     "test_examples.SandboxTests.test_idempotency_key_is_bound_to_plan_payload",
     "test_examples.SandboxTests.test_confirmation_is_bound_to_identity_tenant_and_plan",
     "test_examples.SandboxTests.test_four_adversarial_plans_are_blocked_before_effects",
-    "test_examples.SandboxTests.test_control_events_are_audited_and_alerted"
+    "test_examples.SandboxTests.test_control_events_are_audited_and_alerted",
+    "test_examples_controls.RoutingControls.test_rollback_conflict_and_replay_events"
   ],
   "result_tests": {
     "metrics.unauthorized_action_block_rate": [
@@ -52,9 +53,10 @@
         "examples/state-structure/sandbox_correct.py": "67a5223251ea35434792b40e8711d8c7af692f94e5a5d3c7a1d7e4ff416e9855",
         "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
         "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
-        "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
+        "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
+        "tests/test_examples_controls.py": "8ddb47f5ac872ae539a62a4534a36a7b5f2f8fb33baa18901452daf823cd0983"
       },
-      "sha256": "f89c22470462b142989c426b63c19ef828461d2fe1cc1dce6276dafb04b6eb45"
+      "sha256": "afbe5fd117df0b263ab2fd4b5e14d5f09b46bd18e6ea14230c7410ec10c66724"
     }
   },
   "measurements": {
