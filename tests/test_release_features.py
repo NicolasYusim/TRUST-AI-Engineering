@@ -16,7 +16,7 @@ from helpers import ROOT
 from trustlib import cli, framework
 from trustlib.comparison import compare_runs
 from trustlib.evidence import subject_fingerprint
-from trustlib.runs import generate, read_run, verify_run
+from trustlib.runs import digest, generate, read_run, verify_run
 from trustlib.runtime import Denied, TicketRuntime
 from trustlib.schema import sha256_file
 
@@ -70,6 +70,74 @@ class ReleaseTests(unittest.TestCase):
         before = path.read_bytes()
         self.assertEqual(2, self.run_cli("check", "--json-out", str(path))[0])
         self.assertEqual(before, path.read_bytes())
+
+    def test_portable_reports_do_not_copy_runner_output(self):
+        test_cli.CliAdoptionTests().write_active_component(self.root)
+        output, sarif = self.root / "report.json", self.root / "report.sarif"
+        args = ["check", "--json-out", str(output), "--sarif-out", str(sarif)]
+        self.assertEqual(0, self.run_cli(*args)[0])
+        self.assertEqual(".", json.loads(output.read_text())["root"])
+        self.assertNotIn("originalUriBaseIds", sarif.read_text())
+        error = f"evaluation command failed (1): {self.root}/example.py private-runner-text"
+        with mock.patch.object(framework, "_run_unittest", return_value=({}, [error])):
+            self.assertEqual(1, self.run_cli(*args)[0])
+        for file in output, sarif:
+            self.assertNotIn(str(self.root), file.read_text())
+            self.assertNotIn("private-runner-text", file.read_text())
+            self.assertNotIn("file://", file.read_text())
+            self.assertIn(".trust/components/agent/trust.yaml", file.read_text())
+
+    def test_check_requires_matching_passing_run_and_current_protocol(self):
+        path = test_cli.CliAdoptionTests().write_active_component(self.root)
+        manifest = json.loads(path.read_text())
+        profile = {"producer": "evaluate.py", "protocol": "protocol.json",
+                   "configuration": {"model": "fixture"}}
+        manifest["evaluation"]["generation"] = {
+            "default": "first", "profiles": {"first": profile, "other": profile}}
+        path.write_text(json.dumps(manifest))
+        (self.root / "evaluate.py").write_text(
+            'print(\'{"values":{"metrics.control_readiness":1.0}}\')')
+        protocol = self.root / "protocol.json"
+        protocol.write_text('{"prompt":"original"}')
+        run = generate(self.root, path.relative_to(self.root).as_posix())
+        self.assertEqual("passed", run["status"], run.get("error"))
+        report, sarif = self.root / "report.json", self.root / "check.sarif"
+        args = ["check", "--json-out", str(report), "--sarif-out", str(sarif)]
+        require = ["--require-run", "agent:first=" + run["run_id"]]
+        self.assertEqual(0, self.run_cli(*args, *require)[0])
+        self.assertEqual("passed", json.loads(report.read_text())["required_runs"][0]["decision"])
+        for other in ("agent:other", "unknown:first"):
+            code, text = self.run_cli(*args, *require, "--require-run", other + "=" + run["run_id"])
+            self.assertEqual(1, code, text)
+            self.assertNotIn("TRUST check passed", text)
+        protocol.write_text('{"prompt":"changed"}')
+        self.assertEqual(0, self.run_cli(*args)[0])
+        code, text = self.run_cli(*args, *require)
+        self.assertEqual(1, code, text)
+        self.assertIn("Changed inputs: protocol.json", text)
+        red = json.loads(report.read_text())
+        self.assertEqual("failed", red["decision"])
+        self.assertEqual("failed", next(iter(red["components"].values()))["decision"])
+        self.assertEqual("TRUST.RequiredRun", red["findings"][0]["rule_id"])
+        self.assertIn("TRUST.RequiredRun", sarif.read_text())
+        protocol.write_text('{"prompt":"original"}')
+        file = self.root / ".trust/runs" / run["run_id"] / "run.json"
+        for status, detail in (("incomplete", "incomplete"), ("passed", "digest"), ("failed", "evaluation failed")):
+            with self.subTest(status=status):
+                data = dict(run, status=status, sha256="invalid")
+                if status == "failed":
+                    data.update(failures=["runner failed"], runner_errors=["runner failed"])
+                    del data["sha256"]
+                    data["sha256"] = digest(data)
+                file.write_text(json.dumps(data))
+                code, text = self.run_cli(*args, *require)
+                self.assertEqual(1, code, text)
+                self.assertIn(detail, text)
+        file.unlink()
+        code, text = self.run_cli(*args, *require)
+        self.assertEqual(1, code, text)
+        self.assertIn("run not found", text)
+        self.assertNotIn(str(self.root), report.read_text())
 
     @unittest.skipUnless(importlib.util.find_spec("pytest"), "install the pytest extra")
     def test_pytest_collection_and_phase_outcomes_on_an_external_project(self):

@@ -82,6 +82,33 @@ class CliAdoptionTests(unittest.TestCase):
             self.assertEqual(1, lint_result, lint_output)
             self.assertIn("draft manifest cannot pass", lint_output)
 
+    def test_draft_guide_and_explicit_dependency_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.initialize(root)
+            (root / "classifier.py").write_text("def predict(): return 0")
+            (root / "model.json").write_text("{}")
+            for invalid in ("missing", "../model.json", str(root / "model.json"), ".trust"):
+                code, _ = self.run_cli(root, "add", "classifier.py", "--dependency", invalid)
+                self.assertEqual(2, code)
+            code, output = self.run_cli(root, "add", "classifier.py", "--dependency", "model.json")
+            self.assertEqual(0, code, output)
+            path = root / ".trust/components/classifier/trust.yaml"
+            original = path.read_bytes()
+            manifest = json.loads(original)
+            self.assertEqual(["model.json"], manifest["implementation"]["dependencies"])
+            self.assertEqual("draft", manifest["lifecycle"])
+            code, output = self.run_cli(root, "check")
+            self.assertEqual(1, code)
+            self.assertIn("trust check --details", output)
+            self.assertIn("Set owner", output)
+            self.assertIn("evaluation.blocking_metrics", output)
+            self.assertNotIn("tool_event_logging", output)
+            code, details = self.run_cli(root, "check", "--details")
+            self.assertEqual(1, code)
+            self.assertIn("tool_event_logging", details)
+            self.assertEqual(original, path.read_bytes())
+
     def test_add_does_not_overwrite_an_existing_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

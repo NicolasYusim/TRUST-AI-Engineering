@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trust-ai"
-version = "0.2.0"
-description = "CI-enforced assurance for AI components"
+dynamic = ["version"]
+description = "Check that AI evaluations match the code, models and tests in your repository."
 readme = "README.md"
 requires-python = ">=3.10"
 license = {file = "LICENSE"}
@@ -21,6 +21,11 @@ classifiers = [
   "Topic :: Software Development :: Quality Assurance"
 ]
 
+[project.urls]
+Homepage = "https://github.com/NicolasYusim/TRUST-AI-Engineering"
+Documentation = "https://github.com/NicolasYusim/TRUST-AI-Engineering#quick-start"
+Issues = "https://github.com/NicolasYusim/TRUST-AI-Engineering/issues"
+
 [project.optional-dependencies]
 pytest = ["pytest>=7"]
 
@@ -29,6 +34,9 @@ trust = "trustlib.cli:main"
 
 [tool.setuptools]
 packages = ["trustlib"]
+
+[tool.setuptools.dynamic]
+version = {attr = "trustlib.__version__"}
 
 [tool.setuptools.data-files]
 "share/trust-ai/schema" = [

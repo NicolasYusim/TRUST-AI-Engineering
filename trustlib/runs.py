@@ -182,16 +182,25 @@ def generate(root, manifest_path, name=None):
     return record
 
 
-def read_run(root, run_id):
-    if not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", run_id):
+RUN_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
+def run_path(root, run_id):
+    if not RUN_ID.fullmatch(run_id):
         raise ValueError("invalid run ID")
     local = root / ".trust/runs" / run_id / "run.json"
     path = local if local.exists() else root / "case-studies/runs" / (run_id + ".json")
-    record = load_json_yaml(path, root)
+    if not path.is_file():
+        raise ValueError("run not found in .trust/runs or case-studies/runs")
+    return local_file(root, path.relative_to(root).as_posix())
+
+
+def read_run(root, run_id):
+    record = load_json_yaml(run_path(root, run_id), root)
     if not isinstance(record, dict) or record.get("run_id") != run_id:
         raise ValueError("run identity mismatch")
     if record.get("status") == "incomplete":
-        raise ValueError(f"incomplete run {run_id}: {record.get('error', 'no completed record')}")
+        raise ValueError(f"incomplete run {run_id}")
     if (record.get("status") not in {"passed", "failed"} or not isinstance(record.get("spec"), dict)
             or not isinstance(record.get("runner_errors"), list) or not isinstance(record.get("failures"), list)):
         raise ValueError("invalid completed run record")
@@ -202,11 +211,20 @@ def read_run(root, run_id):
     return record
 
 
-def verify_run(root, manifest_path, run_id):
+def verify_run(root, manifest_path, run_id, *, expected_profile=None):
     record = read_run(root, run_id)
-    spec = specification(root, manifest_path, record["spec"]["profile_name"])
+    profile = record["spec"].get("profile_name")
+    if not isinstance(profile, str) or not profile:
+        raise ValueError("invalid evaluation profile")
+    if expected_profile is not None and profile != expected_profile:
+        raise ValueError("run belongs to a different evaluation profile")
+    spec = specification(root, manifest_path, profile)
     if record["spec"] != spec:
-        raise ValueError("run belongs to a different or stale configuration")
+        previous = record["spec"].get("subject_inputs", {})
+        changed = [name for name, value in spec["subject_inputs"].items()
+                   if isinstance(previous, dict) and previous.get(name) != value]
+        detail = ". Changed inputs: " + ", ".join(changed) if changed else ""
+        raise ValueError("run belongs to a different or stale configuration" + detail)
     failures = decision(spec, record["evidence"], record["outcomes"]) + record["runner_errors"]
     if record["status"] != ("failed" if failures else "passed") or failures != record["failures"]:
         raise ValueError("recorded decision differs from verified evidence")

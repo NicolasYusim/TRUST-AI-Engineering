@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 from urllib.parse import quote
 
+from . import __version__
+
 
 class Finding(str):
     """Preserve the public text diagnostic alongside its machine-readable fields."""
@@ -63,6 +65,9 @@ def field_line(source, field):
 
 def issue(root, path, component, message, default_rule):
     text = str(message)
+    if getattr(message, "rule", None) == "TRUST.Runner":
+        # Runner output can include stack traces, environment details and test data.
+        text = f"{path}: evaluation command failed. Run the declared suite locally for details."
     match = re.search(r"\$\.([\w.\[\]-]+)", text)
     field = getattr(message, "field", None) or (match.group(0) if match else None)
     line = None
@@ -76,6 +81,28 @@ def issue(root, path, component, message, default_rule):
             "expected": getattr(message, "expected", None), "actual": getattr(message, "actual", None)}
 
 
+def portable_report(report, root):
+    """Remove machine paths, including those embedded in diagnostics and test IDs."""
+    replacements = {}
+    for base, label in ((root, "."), (Path.home(), "~")):
+        if base != base.parent:
+            for prefix in (base.as_uri(), str(base), base.as_posix()):
+                replacements[prefix] = label
+
+    def clean(value):
+        if isinstance(value, str):
+            for prefix, label in replacements.items():
+                value = value.replace(prefix, label)
+            return value
+        if isinstance(value, list):
+            return [clean(item) for item in value]
+        if isinstance(value, dict):
+            return {clean(key): clean(item) for key, item in value.items()}
+        return value
+
+    return clean(report)
+
+
 def as_sarif(report):
     results = []
     rules = set()
@@ -84,7 +111,7 @@ def as_sarif(report):
         rules.add(rule)
         result = {"ruleId": rule, "level": "error", "message": {"text": problem["message"]}}
         if problem["path"]:
-            location = {"artifactLocation": {"uri": quote(problem["path"]), "uriBaseId": "%SRCROOT%"}}
+            location = {"artifactLocation": {"uri": quote(problem["path"])}}
             if problem["line"]:
                 location["region"] = {"startLine": problem["line"]}
             result["locations"] = [{"physicalLocation": location}]
@@ -93,9 +120,8 @@ def as_sarif(report):
             json.dumps(identity, sort_keys=True).encode()).hexdigest()}
         results.append(result)
     return {"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-            "runs": [{"tool": {"driver": {"name": "T.R.U.S.T.", "semanticVersion": "0.2.0",
+            "runs": [{"tool": {"driver": {"name": "T.R.U.S.T.", "semanticVersion": __version__,
                                           "rules": [{"id": rule} for rule in sorted(rules)]}},
-                      "originalUriBaseIds": {"%SRCROOT%": {"uri": Path(report["root"]).as_uri() + "/"}},
                       "results": results}]}
 
 
