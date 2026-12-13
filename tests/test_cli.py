@@ -210,7 +210,8 @@ class CliAdoptionTests(unittest.TestCase):
             original = subject_fingerprint(manifest, root)
             result = subprocess.run(suite["command"], cwd=root, capture_output=True, text=True)
             self.assertNotEqual(0, result.returncode)
-            self.assertIn(expected[1], result.stderr)
+            # Python 3.10 prints the method separately from the module and class.
+            self.assertIn("tests.test_b.Labels", result.stderr)
             outcomes, errors = framework._run_unittest(tuple(suite["command"]), root)
             self.assertEqual(dict(zip(expected, ["passed", "failed"])), outcomes)
             self.assertTrue(errors)

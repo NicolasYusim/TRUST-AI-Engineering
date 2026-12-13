@@ -4,6 +4,12 @@
 
 T.R.U.S.T. is a Python CLI that checks whether saved evaluations still match the code, model files and tests declared in your repository. Run it in CI to catch stale results before merging a change.
 
+Try the demo with [uv](https://docs.astral.sh/uv/guides/tools/). It runs offline after the package downloads.
+
+```sh
+uvx --from trust-ai-engineering trust demo
+```
+
 In our [micrograd experiment](case-studies/external/micrograd/README.md), we doubled a classifier's weights from `[1, -1]` to `[2, -2]`. All four labels stayed the same. Both tests passed. The saved result still described the original model.
 
 | Check | Original weights | Doubled weights | After re-evaluation |
@@ -20,7 +26,7 @@ We wrote the classifier and synthetic cases for this experiment using [Andrej Ka
 
 ## Quick start
 
-Install [trust-ai-engineering from PyPI](https://pypi.org/project/trust-ai-engineering/) with Python 3.10 or later and pipx.
+To keep the `trust` command on your PATH, install [trust-ai-engineering from PyPI](https://pypi.org/project/trust-ai-engineering/) with Python 3.10 or later and pipx.
 
 ```sh
 pipx install trust-ai-engineering
@@ -29,7 +35,18 @@ trust demo
 
 The offline demo uses a small linear classifier and the same four cases and two tests as the micrograd experiment. It creates a temporary project, changes the weights, checks the old evidence and evaluates again. The middle failure is expected. The demo exits successfully only when the whole sequence works. No API keys are needed.
 
-Upgrading from a Git installation? Follow the [migration guide](docs/migration-0.2.md). From a checkout, run `./trust demo` directly. The full [micrograd replay](case-studies/external/micrograd/README.md) uses a pinned upstream checkout.
+### Write your own evaluation scripts
+
+`pipx` and `uvx` isolate the CLI. If your code imports `trustlib`, install the package in the Python environment that runs that code. With your project virtual environment activated, run
+
+```sh
+python -m pip install trust-ai-engineering
+python -c "from trustlib.evidence import subject_fingerprint"
+```
+
+This installation also provides `trust`. See [interpreter selection](docs/evaluation-runs.md#choose-the-python-environment) for pytest and custom producers.
+
+Upgrading from an earlier version? Review [existing unittest manifests](docs/migration-0.2.md#review-existing-unittest-manifests). From a checkout, run `./trust demo` directly. The full [micrograd replay](case-studies/external/micrograd/README.md) uses a pinned upstream checkout.
 
 ## Use in your own repository
 
@@ -43,7 +60,7 @@ trust check
 
 A draft blocks CI. The first check points to the manifest and the first control to review. Use `trust check --details` for the full list.
 
-1. Review the team, risk, data scope, authority and detected tests. Repeat `--dependency` for additional inputs such as prompts or datasets, or edit `implementation.dependencies` directly.
+1. Review the team, risk, data scope, authority and detected tests. When several unittest files match, the draft names each file in the command and lists the detected methods from each. Repeat `--dependency` for additional inputs such as prompts or datasets, or edit `implementation.dependencies` directly.
 2. Link evidence to each control, explain a permitted exemption or reference an approved exception. Define the blocking metrics and required test IDs.
 3. Run your evaluation and save the measurements and [input fingerprint](docs/migration-0.2.md). Review the result, set `lifecycle` to `active` and rerun `trust check`.
 
@@ -54,7 +71,7 @@ See a [completed manifest](case-studies/external/micrograd/trust.yaml) and the [
 Add the [GitHub Action](docs/github-action.md) after checkout, Python setup and project dependency installation.
 
 ```yaml
-- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.2
+- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.3
   with:
     sarif: 'true'
 ```

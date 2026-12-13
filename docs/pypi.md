@@ -4,7 +4,13 @@
 
 T.R.U.S.T. checks that saved AI evaluation results still match the files declared in a component manifest. It runs the required unittest or pytest cases, checks their individual outcomes and returns a CI exit status.
 
-Install with Python 3.10 or later and try the offline demo.
+Try the demo with [uv](https://docs.astral.sh/uv/guides/tools/).
+
+```sh
+uvx --from trust-ai-engineering trust demo
+```
+
+For a persistent CLI installation, use Python 3.10 or later and pipx.
 
 ```sh
 pipx install trust-ai-engineering
@@ -12,6 +18,8 @@ trust demo
 ```
 
 The demo doubles the weights of a two-feature classifier in a temporary project. All four predictions stay correct and both tests pass. The check identifies the changed model file. A new evaluation restores a passing result. The demo requires no API keys.
+
+If your own Python scripts import `trustlib`, activate the project virtual environment and run `python -m pip install trust-ai-engineering` there. The pipx and uvx environments are isolated from your project.
 
 In your project, run `trust init`, then `trust add path/to/component.py`. Review the draft and its evidence requirements with `trust check`. A draft blocks CI until an owner resolves the outstanding controls. Test commands run in your project environment.
 

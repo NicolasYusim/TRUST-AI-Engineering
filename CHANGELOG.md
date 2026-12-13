@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.2.3] - 2026-12-13
+
+- Include all matching unittest files and their detected method IDs in new component drafts. [Review existing manifests](docs/migration-0.2.md#review-existing-unittest-manifests) if an earlier draft selected just the first file.
+- Distinguish required evaluation profiles in SARIF fingerprints. Changing only the run ID keeps the fingerprint stable.
+- Try the demo with `uvx --from trust-ai-engineering trust demo`. The [installation guide](docs/evaluation-runs.md#choose-the-python-environment) covers isolated CLI installs and project scripts that import `trustlib`.
+
 ## [0.2.2] - 2026-12-13
 
 - Install T.R.U.S.T. from PyPI with `pipx install trust-ai-engineering`. The executable remains `trust`. [Upgrade an existing installation](docs/migration-0.2.md)

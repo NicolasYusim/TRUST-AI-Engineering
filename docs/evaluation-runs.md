@@ -10,6 +10,26 @@ JSON format 1.0 records the repository decision, each component's manifest, fing
 
 Reports use `.` as the JSON root and relative artifact URIs in SARIF. Runner failures omit raw subprocess output. Review parameterized test names, labels and manifest content before publishing. Keep private raw run records separate from reports.
 
+## Choose the Python environment
+
+| Task | Command |
+| --- | --- |
+| Try the demo without a permanent CLI installation | `uvx --from trust-ai-engineering trust demo` |
+| Keep the CLI available across projects | `pipx install trust-ai-engineering` |
+| Import `trustlib` in an evaluation script | `python -m pip install trust-ai-engineering` in the project environment |
+| Use pytest in the same environment | `python -m pip install 'trust-ai-engineering[pytest]'` |
+
+If a script raises `ModuleNotFoundError: No module named 'trustlib'` after a pipx installation, install the distribution with the interpreter that runs the script. Both pipx and uvx isolate their packages. Here is a fresh environment on macOS or Linux.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install trust-ai-engineering
+python -c "from trustlib.evidence import subject_fingerprint"
+```
+
+For a custom producer, run `trust eval run` with this environment's CLI. The producer uses the CLI interpreter. Test commands use `python3` on PATH, so activate the environment containing your project and test dependencies before checking the repository.
+
 ## Require a specific run in CI
 
 | Command | Scope |
@@ -29,7 +49,7 @@ Try both archived profiles in a T.R.U.S.T. checkout.
 
 Each requirement is checked independently. A missing, incomplete, failed, corrupted, mismatched or stale record blocks CI. The protocol, its declared inputs, dataset, producer, policy, component manifest and profile configuration must still agree. A prompt used only by a generation profile can change without affecting the ordinary saved evidence. Use this flag to require that profile. Freshness is based on content, with no implicit age limit or selection of the latest run.
 
-Store the run ID in CI configuration outside the manifest, whose digest is itself part of the run. On a clean runner, restore a trusted record to `.trust/runs/ID/run.json` or check in a reviewed record at `case-studies/runs/ID.json`. The local path takes precedence. Every requested record appears under `required_runs` in JSON. A failure also produces a `TRUST.RequiredRun` finding. Verification reads existing records offline and never launches the producer.
+Store the run ID in CI configuration outside the manifest, whose digest is itself part of the run. On a clean runner, restore a trusted record to `.trust/runs/ID/run.json` or check in a reviewed record at `case-studies/runs/ID.json`. The local path takes precedence. Every requested record appears under `required_runs` in JSON. A failure also produces a `TRUST.RequiredRun` finding. Its JSON `subject` and SARIF fingerprint distinguish the requested profile. A different run ID for the same profile keeps the same fingerprint for the same finding. Verification reads existing records offline and never launches the producer.
 
 ## pytest
 
