@@ -8,6 +8,29 @@ trust check --json-out trust-report.json --sarif-out trust.sarif
 
 JSON format 1.0 records the repository decision, each component's manifest, fingerprint, evidence path, declared metrics and the outcomes of its required tests. Each finding includes a rule ID and message. Findings with a known field or comparison also carry a field path, source location and expected and actual values. SARIF 2.1.0 renders findings from that same decision. Use the exit status to block a change. The reference workflow saves both reports and uploads SARIF to GitHub Code Scanning on pushes and same-repository pull requests. [Workflow](../.github/workflows/ci.yml)
 
+Reports use `.` as the JSON root and relative artifact URIs in SARIF. Runner failures omit raw subprocess output. Review parameterized test names, labels and manifest content before publishing. Keep private raw run records separate from reports.
+
+## Require a specific run in CI
+
+| Command | Scope |
+| --- | --- |
+| `trust check` | Saved component evidence, declared inputs, required tests and project checks |
+| `trust verify MANIFEST --run-id ID` | One completed run against its recorded profile |
+| `trust check --require-run COMPONENT:PROFILE=ID` | The repository check plus a passing run for the named component and profile |
+| `trust compare LEFT RIGHT` | Two compatible current runs on the same protocol and inputs |
+
+Try both archived profiles in a T.R.U.S.T. checkout.
+
+```sh
+./trust check \
+  --require-run support-ticket-triage:sol=0d989a7b-da5b-45bb-afde-03b55627365a \
+  --require-run support-ticket-triage:astra=9a53c912-6583-4880-b6bb-a5ad3ba0d9fc
+```
+
+Each requirement is checked independently. A missing, incomplete, failed, corrupted, mismatched or stale record blocks CI. The protocol, its declared inputs, dataset, producer, policy, component manifest and profile configuration must still agree. A prompt used only by a generation profile can change without affecting the ordinary saved evidence. Use this flag to require that profile. Freshness is based on content, with no implicit age limit or selection of the latest run.
+
+Store the run ID in CI configuration outside the manifest, whose digest is itself part of the run. On a clean runner, restore a trusted record to `.trust/runs/ID/run.json` or check in a reviewed record at `case-studies/runs/ID.json`. The local path takes precedence. Every requested record appears under `required_runs` in JSON. A failure also produces a `TRUST.RequiredRun` finding. Verification reads existing records offline and never launches the producer.
+
 ## pytest
 
 Install pytest in the project interpreter used by the suite. The optional package extra is `trust-ai[pytest]`. From an initialized project, collect a pytest draft with:

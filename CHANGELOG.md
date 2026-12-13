@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [0.2.1] - 2026-12-13
+
+- Run `trust demo` offline to see two passing tests, a changed model and a stale evaluation, then record the new result in a temporary project.
+- Include model files, prompts and other inputs with repeatable `trust add --dependency FILE`. Review draft blockers with `trust check --details`.
+- Require a specific passing profile and run ID with [`trust check --require-run`](docs/evaluation-runs.md#require-a-specific-run-in-ci). The default check retains its existing scope.
+- Use the [GitHub Action](docs/github-action.md) for a job summary, a JSON decision and optional SARIF.
+- Emit relative report paths, omit raw test runner output from findings and remove file owner and group metadata from source archives.
+- Add a [manual PyPI workflow](docs/publishing.md) for tagged releases. Existing 0.2.0 manifests and results remain valid.
+
 ## [0.2.0] - 2026-12-11
 
 - Require a passing unittest outcome for each fully qualified required ID. Shared suite commands run once across external components.

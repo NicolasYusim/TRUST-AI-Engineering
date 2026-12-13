@@ -1,6 +1,6 @@
 # Verify an installed wheel with micrograd
 
-The example runs a local, fixed-weight classifier in a disposable checkout of Andrej Karpathy's micrograd at revision `7bc720e951fe422b8f8814aa5aa1b64121d26b4c`. The overlay, four labeled input pairs and contract are T.R.U.S.T. example files. Git obtains the upstream source and its MIT copyright and permission notice together. The wheel contains T.R.U.S.T. only. [Upstream revision](https://github.com/karpathy/micrograd/tree/7bc720e951fe422b8f8814aa5aa1b64121d26b4c) · [Upstream license](https://github.com/karpathy/micrograd/blob/7bc720e951fe422b8f8814aa5aa1b64121d26b4c/LICENSE)
+The example runs a local, fixed-weight classifier in a disposable checkout of Andrej Karpathy's micrograd at revision `7bc720e951fe422b8f8814aa5aa1b64121d26b4c`. The overlay, four labeled input pairs and contract are T.R.U.S.T. example files. Git obtains the upstream source and its MIT copyright and permission notice together. The wheel includes our demo fixtures. The upstream micrograd source is fetched separately. [Upstream revision](https://github.com/karpathy/micrograd/tree/7bc720e951fe422b8f8814aa5aa1b64121d26b4c) · [Upstream license](https://github.com/karpathy/micrograd/blob/7bc720e951fe422b8f8814aa5aa1b64121d26b4c/LICENSE)
 
 From a clean T.R.U.S.T. checkout, with Git and Python 3.10 or later:
 
@@ -8,7 +8,7 @@ From a clean T.R.U.S.T. checkout, with Git and Python 3.10 or later:
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip wheel --no-deps --wheel-dir dist .
-python -I -m pip install --no-index --no-deps dist/trust_ai-0.2.0-py3-none-any.whl
+python -I -m pip install --no-index --no-deps dist/trust_ai-0.2.1-py3-none-any.whl
 python case-studies/external/micrograd/replay.py
 ```
 

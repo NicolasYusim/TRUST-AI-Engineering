@@ -1,36 +1,71 @@
-# ![T.R.U.S.T.](assets/trust-ai-engineering.png)
+# T.R.U.S.T.
 
-T.R.U.S.T. is a Python CLI for teams that review changes to AI components. Each component has a `trust.yaml` where its owner declares what the component may do and what evidence supports its safeguards. Run `trust check` in CI and a pull request can fail when those claims fall out of date, even if the test command still exits successfully.
+**Your tests passed. Was this the model you evaluated?**
 
-[Quick start](#quick-start) · [Use in your own repository](#use-in-your-own-repository) · [What the gate checks](#what-the-gate-checks)
+T.R.U.S.T. is a Python CLI that checks whether saved evaluations still match the code, model files and tests declared in your repository. Run it in CI to catch stale results before merging a change.
 
-## A passing score can still fail the check
+In our [micrograd experiment](case-studies/external/micrograd/README.md), we doubled a classifier's weights from `[1, -1]` to `[2, -2]`. All four labels stayed the same. Both tests passed. The saved result still described the original model.
 
-The support-triage example has ten synthetic tickets. The baseline classifier gets six right. The candidate gets all ten right, including two that should go to manual review. The manifest sets a passing threshold of 90% for this fixture. The test runs both classifiers and checks their accuracy against the results committed with the dataset. [The ten tickets](evals/support-triage-v1.jsonl) · [The test](tests/test_examples.py#L491-L513)
+| Check | Original weights | Doubled weights | After re-evaluation |
+| --- | --- | --- | --- |
+| Correct predictions | 4/4 | 4/4 | 4/4 |
+| Unit tests | 2/2 | 2/2 | 2/2 |
+| T.R.U.S.T. | Pass | **Fail** | Pass |
 
-The [component manifest](components/support-ticket-triage/trust.yaml) records the candidate’s accuracy as `1.0`. It names the test and points to `metrics.candidate.accuracy` in the [result file](case-studies/results/support-triage.json). Change just the manifest’s observed value to `0.95` in a spare checkout and run the verifier. It reports the mismatch in the `observed` field.
+```text
+Changed inputs: model.json
+```
 
-> `declares 0.95, evidence contains 1.0`
-
-Both values clear the threshold. The check fails because the figure under review no longer matches the result its author cited. A passing run supports the claim for those ten tickets. Accuracy on live support traffic would take a separate evaluation.
+We wrote the classifier and synthetic cases for this experiment using [Andrej Karpathy's micrograd](https://github.com/karpathy/micrograd). The upstream maintainers had no role in the experiment.
 
 ## Quick start
 
-The CLI runs on Python 3.10 or later and uses the standard library. From a terminal, clone the repository and run its reference checks.
+Install the tagged release with Python 3.10 or later, Git and pipx.
 
 ```sh
-git clone https://github.com/NicolasYusim/TRUST-AI-Engineering.git
-cd TRUST-AI-Engineering
-./trust check
+pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.1'
+trust demo
 ```
 
-The checkout contains eight component manifests. They share an evaluation command, so the reference check runs that command once and checks the named tests for all eight contracts. It also checks the model registry, canonical documentation and the committed coverage report. [Verified coverage](reports/coverage.md)
+The offline demo uses a small linear classifier and the same four cases and two tests as the micrograd experiment. It creates a temporary project, changes the weights, checks the old evidence and evaluates again. The middle failure is expected. The demo exits successfully only when the whole sequence works. No API keys are needed.
 
-You can also verify the triage example on its own.
+Already have a checkout? Run `./trust demo` directly. The full [micrograd replay](case-studies/external/micrograd/README.md) uses a pinned upstream checkout.
+
+## Use in your own repository
+
+Choose a Python component. If its predictions depend on a model file, include it when creating the draft.
 
 ```sh
-./trust verify components/support-ticket-triage/trust.yaml
+trust init
+trust add classifier.py --owner model-team --dependency model.json
+trust check
 ```
+
+A draft blocks CI. The first check points to the manifest and the first control to review. Use `trust check --details` for the full list.
+
+1. Review the team, risk, data scope, authority and detected tests. Repeat `--dependency` for additional inputs such as prompts or datasets, or edit `implementation.dependencies` directly.
+2. Link evidence to each control, explain a permitted exemption or reference an approved exception. Define the blocking metrics and required test IDs.
+3. Run your evaluation and save the measurements and [input fingerprint](docs/migration-0.2.md). Review the result, set `lifecycle` to `active` and rerun `trust check`.
+
+See a [completed manifest](case-studies/external/micrograd/trust.yaml) and the [evaluation code that records its results](case-studies/external/micrograd/overlay/evaluation.py). For pytest projects use `trust add classifier.py --runner pytest` with pytest installed in the project interpreter.
+
+## Check a pull request
+
+Add the [GitHub Action](docs/github-action.md) after checkout, Python setup and project dependency installation.
+
+```yaml
+- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.1
+  with:
+    sarif: 'true'
+```
+
+By default, `trust check` validates saved component evidence and runs the declared tests. To require an evaluation of a particular profile as well, supply an explicit run ID. Try the following in the T.R.U.S.T. checkout.
+
+```sh
+./trust check --require-run support-ticket-triage:sol=0d989a7b-da5b-45bb-afde-03b55627365a
+```
+
+Changing the profile's prompt invalidates this record even if the component's ordinary test suite still passes. The check reads the [saved run](docs/evaluation-runs.md#require-a-specific-run-in-ci) offline.
 
 ## What the gate checks
 
@@ -50,25 +85,15 @@ An `enforced` control needs evidence the verifier can resolve. A team marking a 
 
 The router’s exception test shows the distinction in practice. It exercises a record that expired yesterday and names the same person as owner and approver. The verifier reports both problems. A second record with independent approval and valid dates passes that check. [Exception test](tests/test_framework.py#L277-L336) · [Exception rules](docs/decisions-and-exceptions.md)
 
-## Use in your own repository
+## A passing score can still fail the check
 
-Install the CLI from the cloned T.R.U.S.T. checkout.
+The support-triage example has ten synthetic tickets. The baseline classifier gets six right. The candidate gets all ten right, including two that should go to manual review. The manifest sets a passing threshold of 90% for this fixture. The test runs both classifiers and checks their accuracy against the results committed with the dataset. [The ten tickets](evals/support-triage-v1.jsonl) · [The test](tests/test_examples.py#L491-L513)
 
-```sh
-pipx install .
-```
+The [component manifest](components/support-ticket-triage/trust.yaml) records the candidate’s accuracy as `1.0`. It names the test and points to `metrics.candidate.accuracy` in the [result file](case-studies/results/support-triage.json). Change just the manifest’s observed value to `0.95` in a spare checkout and run the verifier. It reports the mismatch in the `observed` field.
 
-From the root of your own project, run the following commands. Replace `src/agent/` with a Python file or directory in that project.
+> `declares 0.95, evidence contains 1.0`
 
-```sh
-trust init
-trust add src/agent/
-trust check
-```
-
-`trust init` adds the policy and schemas under `.trust/`. `trust add` looks for Python source and matching tests, then writes a draft under `.trust/components/`. Unresolved controls are marked `unsupported`, which makes the first check fail. Review the draft against the component’s actual authority. Add the evidence for each control, justify a permitted exemption or link an approved exception. Once the evaluation evidence is in place, set the lifecycle to `active` and rerun the check.
-
-Use the exit status of `trust check` as the result of your CI step. The [roadmap](ROADMAP.md) tracks the packaged GitHub Action and PyPI distribution. The installation above uses the version in your checkout. [Upgrade an existing project to 0.2.0](docs/migration-0.2.md) · [Try the wheel on micrograd](case-studies/external/micrograd/README.md)
+Both values clear the threshold. The check fails because the figure under review no longer matches the result its author cited. A passing run supports the claim for those ten tickets. Accuracy on live support traffic would take a separate evaluation.
 
 ## Reading a component contract
 
@@ -125,7 +150,7 @@ The [security and privacy overlay](docs/security-privacy-overlay.md) records req
 
 ## Development
 
-From the framework checkout, run the repository check and the full offline test suite.
+From the framework checkout, run the reference check and the offline test suite. The eight component manifests share one evaluation command. Install pytest in the project interpreter to include the optional adapter test.
 
 ```sh
 ./trust check

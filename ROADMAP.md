@@ -19,6 +19,8 @@ in name only.
 - [x] Add `trust add <path>` to create a component manifest from a code path and
   clearly mark evidence that still needs an engineer's decision.
 - [x] Make `trust check` run from the target project root.
+- [x] Ship an offline model change demo, explicit dependencies and a draft review guide.
+- [x] Prepare a manual release workflow with archive metadata checks.
 - [ ] Publish the `trust-ai` package so `pipx install trust-ai` works without a
   source checkout.
 
@@ -48,11 +50,11 @@ TRUST check failed
 Acceptance is covered by end-to-end tests for a generated draft, a passing
 external component, and a stale evaluation-suite hash.
 
-### GitHub Action — planned
+### GitHub Action — implemented
 
-- Provide a version-pinned action that runs `trust check` on pull requests.
-- Cache installation safely and upload a human-readable summary.
-- Document least-privilege permissions and fork behavior.
+- Run the [bundled CLI](docs/github-action.md) from a pinned revision on pull requests.
+- Write a job summary and expose JSON and optional SARIF paths.
+- Require specific evaluation profiles and records when selected.
 
 **Ready when:** an existing repository can add one workflow file and receive the
 same decision locally and in GitHub Actions.
@@ -61,7 +63,7 @@ same decision locally and in GitHub Actions.
 
 - Emit stable rule IDs for verifier findings.
 - Map component and evidence failures to precise repository locations.
-- The repository workflow uploads SARIF to GitHub Code Scanning. A reusable Action remains planned.
+- The repository workflow uploads SARIF to GitHub Code Scanning.
 
 **Ready when:** CLI text and SARIF report the same findings and regression tests
 cover paths, severity, fingerprints, and rule IDs.
@@ -91,6 +93,11 @@ one established open-source AI project. Publish, for each project:
 The [micrograd replay](case-studies/external/micrograd/README.md) already exercises
 a release wheel on a pinned external checkout with four synthetic inputs.
 Independent adoption and the three-project milestone remain open.
+
+### Evaluation integrations — planned
+
+Explore importing reviewed Promptfoo and DeepEval results with explicit input
+fingerprints and test identities. Keep evidence production and verification separate.
 
 ### Framework examples — planned
 
