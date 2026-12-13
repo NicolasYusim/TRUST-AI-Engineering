@@ -84,11 +84,21 @@ def resolve_ref(schema_root: dict[str, Any], ref: str) -> dict[str, Any]:
     return current
 
 
+def _json_key(value):
+    """Hashable JSON equality, including numeric equivalence inside arrays and objects."""
+    if isinstance(value, dict):
+        return ("object", frozenset((key, _json_key(child)) for key, child in value.items()))
+    if isinstance(value, list):
+        return ("array", tuple(map(_json_key, value)))
+    return ("boolean" if isinstance(value, bool) else "scalar", value)
+
+
 def validate_schema(
     value: Any,
     schema: dict[str, Any],
     schema_root: dict[str, Any],
     path: str = "$",
+    *, reviewed_text: bool = False,
 ) -> list[str]:
     """Validate the deliberately small JSON Schema subset used by this repository."""
 
@@ -96,12 +106,13 @@ def validate_schema(
 
     errors: list[str] = []
     if "$ref" in schema:
-        errors.extend(validate_schema(value, resolve_ref(schema_root, schema["$ref"]), schema_root, path))
+        errors.extend(validate_schema(value, resolve_ref(schema_root, schema["$ref"]), schema_root, path,
+                                      reviewed_text=reviewed_text))
         if len(schema) == 1:
             return errors
-    if "const" in schema and value != schema["const"]:
+    if "const" in schema and _json_key(value) != _json_key(schema["const"]):
         errors.append(f"{path}: expected constant {diagnostic_value(path, schema['const'])}")
-    if "enum" in schema and value not in schema["enum"]:
+    if "enum" in schema and _json_key(value) not in map(_json_key, schema["enum"]):
         errors.append(f"{path}: {diagnostic_value(path, value)} is not one of the allowed values")
 
     expected_type = schema.get("type")
@@ -121,7 +132,7 @@ def validate_schema(
             and math.isfinite(value)
         )
     elif expected_type == "integer":
-        type_ok = isinstance(value, int) and not isinstance(value, bool)
+        type_ok = type(value) is int or isinstance(value, float) and value.is_integer()
 
     if expected_type and not type_ok:
         return [f"{path}: expected {expected_type}, got {type(value).__name__}"]
@@ -136,13 +147,13 @@ def validate_schema(
             child_path = f"{path}.{key}"
             if key in properties:
                 errors.extend(
-                    validate_schema(item, properties[key], schema_root, child_path)
+                    validate_schema(item, properties[key], schema_root, child_path, reviewed_text=reviewed_text)
                 )
             elif additional is False:
                 errors.append(f"{child_path}: additional property is not allowed")
             elif isinstance(additional, dict):
                 errors.extend(
-                    validate_schema(item, additional, schema_root, child_path)
+                    validate_schema(item, additional, schema_root, child_path, reviewed_text=reviewed_text)
                 )
         minimum_properties = schema.get("minProperties")
         if minimum_properties is not None and len(value) < minimum_properties:
@@ -155,7 +166,7 @@ def validate_schema(
         if minimum_items is not None and len(value) < minimum_items:
             errors.append(f"{path}: requires at least {minimum_items} items")
         if schema.get("uniqueItems"):
-            encoded = [json.dumps(item, sort_keys=True) for item in value]
+            encoded = list(map(_json_key, value))
             if len(encoded) != len(set(encoded)):
                 errors.append(f"{path}: items must be unique")
         item_schema = schema.get("items")
@@ -167,12 +178,15 @@ def validate_schema(
                         item_schema,
                         schema_root,
                         f"{path}[{index}]",
+                        reviewed_text=reviewed_text,
                     )
                 )
 
     if isinstance(value, str):
-        if len(value.strip()) < schema.get("minLength", 0):
+        if len(value) < schema.get("minLength", 0):
             errors.append(f"{path}: string is too short")
+        elif reviewed_text and len(value.strip()) < schema.get("minLength", 0):
+            errors.append(f"{path}: provide meaningful text without padding")
         if "maxLength" in schema and len(value) > schema["maxLength"]:
             errors.append(f"{path}: string is too long")
         pattern = schema.get("pattern")

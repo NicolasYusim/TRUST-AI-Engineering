@@ -28,8 +28,8 @@ class Finding(str):
         value = super().__new__(cls, message)
         value.rule = rule
         value.field = field
-        value.expected = expected
-        value.actual = actual
+        value.expected = None if isinstance(expected, (list, dict)) else expected
+        value.actual = None if isinstance(actual, (list, dict)) else actual
         value.subject = subject
         return value
 

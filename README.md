@@ -40,7 +40,7 @@ The offline demo uses a small linear classifier and the same four cases and two 
 To install this GitHub release directly, use the tagged source.
 
 ```sh
-pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.8'
+pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.9'
 trust --version
 ```
 
@@ -69,7 +69,7 @@ trust track model.json --tests tests/test_model.py
 trust check
 ```
 
-Review and commit `.trust/track.json`. Changing a file breaks the check even if its tests still pass. To accept a reviewed change, repeat `trust track` with `--refresh`. Include local helpers and configuration with repeatable `--dependency FILE`. Use `--runner pytest` for pytest. Tracking records hashes and passing test IDs. It makes no claims about accuracy, controls or approvals. [Tracking and upgrades](docs/migration-0.2.md#from-027)
+Review and commit `.trust/track.json`. Changing a file breaks the check even if its tests still pass. To accept a reviewed change, run `trust track model.json --refresh`. This keeps the runner, dependencies and required tests. Pin the scope with `trust inventory` and `trust check --require-inventory`. Include local helpers and configuration with repeatable `--dependency FILE`. Use `--runner pytest` for pytest. Tracking records hashes and passing test IDs. It makes no claims about accuracy, controls or approvals. [Tracking and upgrades](docs/migration-0.2.md#from-028)
 
 ### Declare controls and measurements
 
@@ -98,7 +98,7 @@ If automatic discovery misses tests behind a public API, supply one `--tests FIL
 Add the [GitHub Action](docs/github-action.md) after checkout, Python setup and project dependency installation.
 
 ```yaml
-- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.8
+- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.9
   with:
     sarif: 'true'
     public: 'true'

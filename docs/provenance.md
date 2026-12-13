@@ -27,4 +27,17 @@ trust check --require-run "$COMPONENT:$PROFILE=$RUN_ID" --require-signature "$AL
 
 To enforce verification in the ticket runtime too, add `"required_run_checks": ["dataset", "independent_scoring", "signature"]` to the appropriate tier or authority rule. The two lists combine. Each item is optional. With any rule active, `check` requires a selected run for every affected component. Use `TicketRuntime(database, root, allowed_signers=path)` to require signatures on all claims or supply `TRUST_ALLOWED_SIGNERS` when the policy requests one. The authority rechecks evidence at registration, permit issuance and execution. Run policy applies to consumption. Producing a record alone grants no authority.
 
-A signature attests to the signer's statement. It cannot establish that the producer was honest, that the claimed CI job ran the evaluation, or that a signer is still authorized outside the supplied trust file. The CI ID is a signed assertion. Verify the job independently. A different Git commit requires a new attestation. Existing unsigned records work under the default policy. Keep private records and keys out of source archives.
+A signature attests to the signer's statement. It cannot establish that the producer was honest, that the claimed CI job ran the evaluation, or that a signer is still authorized outside the supplied trust file. The CI ID is a signed assertion. Verify the job independently. The default `exact-commit` mode requires the signed revision at HEAD. Existing unsigned records work under the default policy. Keep private records and keys out of source archives.
+
+## Verify a record committed later
+
+If a second commit adds the reviewed record or documentation, fetch the signed commit into the verifier's local Git history and run
+
+```sh
+trust verify "$MANIFEST" --run-id "$RUN_ID" --require-signature "$ALLOWED_SIGNERS" --signature-mode verified-inputs
+trust check --require-run "$COMPONENT:$PROFILE=$RUN_ID" --require-signature "$ALLOWED_SIGNERS" --signature-mode verified-inputs
+```
+
+This mode requires a trusted signature. The verifier checks the original Git object and compares the bytes of the manifest, every declared input, exception records and approval evidence against the checkout. Missing Git objects or changed bytes fail verification. Unrelated files and commit ancestry are outside this check. The same flags work with `compare` for both runs. The Python runtime accepts `signature_mode="verified-inputs"`.
+
+The JSON decision includes `signature_verified` and `verification_mode` per required run. Successful signature verification adds the signed commit, evaluator and tool versions, attestation digest and optional signed invocation ID. These fields describe the original evaluation. The top-level invocation ID identifies the current check.

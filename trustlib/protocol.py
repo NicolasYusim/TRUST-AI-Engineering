@@ -15,6 +15,22 @@ SCORERS = {"accuracy", "exact_match", "unsafe_route_rate", "review_rate"}
 DEFAULTS = {"metrics." + name: name for name in SCORERS}
 
 
+def unit_error(value, unit):
+    """Validate quantities independently of whether a particular gate passes."""
+    if type(value) not in (int, float) or not math.isfinite(value):
+        return "must be a finite number"
+    unit = unit.strip().lower()
+    maximum = {"ratio": 1, "percent": 100}.get(unit)
+    if maximum is not None and not 0 <= value <= maximum:
+        return f"outside [0, {maximum}]"
+    if unit in {"attempts", "effects", "tokens", "reference_tokens"}:
+        if value < 0 or value != int(value):
+            return "must be a nonnegative integer"
+    if unit in {"ms", "days", "usd", "usd/month"} and value < 0:
+        return "must be nonnegative"
+    return None
+
+
 def gates_for(evaluation, protocol):
     defaults = {}
     if "gates" not in protocol:
@@ -30,7 +46,7 @@ def gates_for(evaluation, protocol):
     for key, gate in gates.items():
         if (not key.strip() or key != key.strip() or not isinstance(gate, dict)
                 or gate.keys() - {"comparator", "threshold", "scorer", "scope", "cohort_id", "precision"}
-                or ("precision" in gate and (type(gate["precision"]) is not int or not 0 <= gate["precision"] <= 15))
+                or ("precision" in gate and (type(gate["precision"]) not in (int, float) or gate["precision"] % 1 != 0 or not 0 <= gate["precision"] <= 15))
                 or (protocol.get("schema_version") == "1.1" and "scope" not in gate)
                 or ("scope" in gate and gate["scope"] not in ("dataset", "cohort"))
                 or ("cohort_id" in gate and not isinstance(gate["cohort_id"], str))
@@ -62,11 +78,11 @@ def profile_contract(root, evaluation, name):
     base = installed_specs_root()
     schema = load_json_yaml(base / "schema/protocol.schema.json", base)
     if "schema_version" in protocol:
-        errors = validate_schema(protocol, schema, schema)
+        errors = validate_schema(protocol, schema, schema, reviewed_text=True)
     else:
         # Older producers may use arbitrary top-level settings.
         errors = [error for key in ("dataset", "labels", "review_label") if key in protocol
-                  for error in validate_schema(protocol[key], schema["properties"][key], schema, "$." + key)]
+                  for error in validate_schema(protocol[key], schema["properties"][key], schema, "$." + key, reviewed_text=True)]
     if errors:
         raise ValueError("invalid evaluation protocol: " + errors[0])
     suite = evaluation["suite"]
@@ -89,6 +105,10 @@ def profile_contract(root, evaluation, name):
         local(protocol["dataset"]["path"])
         inputs = [*inputs, protocol["dataset"]["path"]]
     gates = gates_for(evaluation, protocol)
+    for metric in [*evaluation["blocking_metrics"].values(), *evaluation["slices"]]:
+        key = metric["result_key"]
+        if key in gates and (problem := unit_error(gates[key]["threshold"], metric["unit"])):
+            raise ValueError(f"{key}: threshold {problem}")
     truth = population(root, protocol, dataset)
     groups = memberships(root, evaluation, truth, gates)
     review = protocol.get("review_label", "review")
@@ -117,11 +137,19 @@ def profile_contract(root, evaluation, name):
     return protocol, dataset, command, tests, inputs, gates
 
 
+REVIEW_WARNING = "No review cases in this scope. Set review_label explicitly to confirm the intended class."
+
+
 def scorer_warnings(root, evaluation):
     for name in evaluation.get("generation", {}).get("profiles", {}):
         protocol, path, *_, gates = profile_contract(root, evaluation, name)
-        bound = population(root, protocol, path) is not None
+        truth = population(root, protocol, path)
+        bound = truth is not None
+        groups = memberships(root, evaluation, truth, gates)
         for key, gate in gates.items():
+            if (bound and gate.get("scorer", DEFAULTS.get(key)) == "review_rate"
+                    and "review_label" not in protocol and not any(truth[i] == "review" for i in groups.get(key, truth))):
+                yield f"{name}: {key}: {REVIEW_WARNING}"
             if gate.get("scorer") == "producer" and key in DEFAULTS:
                 yield f"{name}: {key} is producer-reported. Select a case scorer for independent verification."
             elif "scorer" not in gate and not (bound and key in DEFAULTS):
@@ -169,6 +197,13 @@ def assessment(root, spec, evidence):
         manifest = load_json_yaml(root / spec["manifest"], root)
         bindings = slice_bindings(manifest["evaluation"], spec["gates"])
         groups = memberships(root, manifest["evaluation"], truth, spec["gates"])
+    if "manifest" in spec:
+        current = load_json_yaml(root / spec["manifest"], root)["evaluation"]
+        for metric in [*current["blocking_metrics"].values(), *current["slices"]]:
+            key = metric["result_key"]
+            if key in spec["gates"] and key in evidence["values"]:
+                if problem := unit_error(evidence["values"][key], metric["unit"]):
+                    raise ValueError(f"{key}: observation {problem}")
     results = {}
     for key, gate in spec["gates"].items():
         reported = evidence["values"].get(key)
@@ -186,13 +221,16 @@ def assessment(root, spec, evidence):
         result = results[key]
         result["scope"] = "cohort" if key in bindings else "dataset" if truth else info["binding"]
         if "precision" in gate:
-            result["precision"] = gate["precision"]
+            result["precision"] = int(gate["precision"])
         if key in bindings:
             result["cohort_id"] = bindings[key].get("cohort", {}).get("id")
         if key in groups:
             result["cohort_count"] = len(groups[key])
         result["provenance"] = ("producer_reported" if scorer == "producer" else
                                 "unverified" if failures else "dataset_verified" if truth else "rows_recomputed")
+        if (scorer == "review_rate" and truth is not None and "review_label" not in protocol
+                and not any(truth[i] == review for i in groups.get(key, truth))):
+            result.update(warning=REVIEW_WARNING, implicit_review_label=True)
         result["case_count"] = None
         if scorer == "producer":
             if key in DEFAULTS:

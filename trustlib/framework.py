@@ -18,7 +18,7 @@ from .evidence import (
     check_measurements, control_tests, fingerprint_errors, measurement_contracts, subject_fingerprint, subject_paths,
     tests_for_file,
 )
-from .protocol import COMPARATORS, profile_contract
+from .protocol import COMPARATORS, profile_contract, unit_error
 from .workspace import check_inventory
 from .schema import (
     check_schema_keywords,
@@ -188,15 +188,15 @@ def _saved_suite(path, root, manifest):
     if error:
         raise ValueError("invalid saved-suite.json path")
     extra = load_json_yaml(file, root)
-    if (not isinstance(extra, dict) or set(extra) != {"tests", "test_ids", "command"}
+    if (not isinstance(extra, dict) or set(extra) - {"dependencies"} != {"tests", "test_ids", "command"}
             or any(not isinstance(items, list) or not items or not all(isinstance(i, str) and i.strip()
                    for i in items) for items in extra.values())
             or any(not name.endswith(".py") or Path(name).is_absolute() or ".." in Path(name).parts
-                   for name in extra["tests"])):
+                   for name in extra["tests"] + extra.get("dependencies", []))):
         raise ValueError("invalid saved-suite.json extension")
     implementation = manifest["implementation"]
     implementation["tests"].extend(extra["tests"])
-    implementation.setdefault("dependencies", []).append(relative)
+    implementation.setdefault("dependencies", []).extend([relative, *extra.get("dependencies", [])])
     suite = manifest["evaluation"]["suite"]
     suite["command"] = extra["command"]
     suite["test_ids"].extend(extra["test_ids"])
@@ -309,6 +309,9 @@ def _number_setting_errors(manifest: dict[str, Any]) -> list[str]:
                 f"$.{path}.unit: expected {expected_unit!r}, got {setting.get('unit')!r}"
             )
 
+        for field in ("value", "observed"):
+            if field in setting and (problem := unit_error(setting[field], expected_unit)):
+                errors.append(f"$.{path}.{field}: {problem}")
         basis = setting.get("basis")
         if basis == "measured":
             for field in ("evidence", "population", "evaluated_at", "method", "result_key", "observed"):
@@ -726,11 +729,9 @@ def _evaluation_contract_errors(manifest: dict[str, Any], check_observed: bool =
             )
 
     for metric in [*metrics.values(), *evaluation["slices"]]:
-        maximum = {"ratio": 1, "percent": 100}.get(metric["unit"].strip().lower())
-        if maximum is not None:
-            for field in ("observed", "threshold"):
-                if not 0 <= metric[field] <= maximum:
-                    errors.append(f"$.evaluation: {metric['result_key']} {field} outside [0, {maximum}]")
+        for field in ("observed", "threshold"):
+            if problem := unit_error(metric[field], metric["unit"]):
+                errors.append(f"$.evaluation: {metric['result_key']} {field} {problem}")
     populations = {_identity(suite["population"])}
     results = {m["result_key"] for m in metrics.values()}
     cohorts = set()
@@ -814,6 +815,7 @@ def _exception_declaration_errors(
                 exception,
                 exception_schema,
                 exception_schema,
+                reviewed_text=True,
             )
         )
         if not isinstance(exception, dict):
@@ -864,7 +866,7 @@ def lint_manifest(
     errors = [
         Finding(f"{label}: {error}", "TRUST.Schema",
                 subject=error.split("missing required field ", 1)[1].strip("'") if "missing required field " in error else None)
-        for error in validate_schema(manifest, schema, schema)
+        for error in validate_schema(manifest, schema, schema, reviewed_text=True)
     ]
     if not isinstance(manifest, dict):
         return errors
@@ -891,7 +893,8 @@ def lint_manifest(
         suite = manifest["evaluation"]["suite"]
         if suite["command"][:3] in (["python3", "-m", "unittest"], ["python3", "-m", "pytest"]):
             try:
-                check_inputs(root, {**suite, "subject_inputs": subject_paths(manifest)})
+                check_inputs(root, {**suite, "subject_inputs": subject_paths(manifest)},
+                             sources=manifest["implementation"]["code"])
             except ValueError as exc:
                 message = str(exc).replace("protocol inputs", "implementation.tests or implementation.dependencies")
                 errors.append(Finding(f"{label}: {message}", "TRUST.SavedInput", "$.implementation"))
@@ -1153,12 +1156,8 @@ def _verify_evaluation(
             if problem:
                 errors.append(f"{label}: {field}: {problem}")
                 continue
-            if type(result) not in (int, float) or not math.isfinite(result):
-                errors.append(f"{label}: {field}: evidence result must be a finite number")
-                continue
-            maximum = {"ratio": 1, "percent": 100}.get(metric["unit"].strip().lower())
-            if maximum is not None and not 0 <= result <= maximum:
-                errors.append(f"{label}: {field}: evidence result outside [0, {maximum}]")
+            if problem := unit_error(result, metric["unit"]):
+                errors.append(f"{label}: {field}: evidence result {problem}")
                 continue
             if not math.isclose(result, metric["observed"], rel_tol=1e-12, abs_tol=1e-12):
                 errors.append(Finding(
@@ -1269,8 +1268,11 @@ def _verify_number_evidence(
         if evidence != manifest["evaluation"]["suite"]["evidence"]:
             errors.extend(fingerprint_errors(artifact, manifest["component"], fingerprint, prefix))
         measured = observation.get("value")
-        if (type(measured) not in (int, float) or not math.isfinite(measured)
-                or measured != setting["observed"]):
+        if problem := unit_error(measured, setting["unit"]):
+            # Do not stringify an untrusted observation, even in local doctor output.
+            errors.append(Finding(f"{prefix}: observation {problem}", "TRUST.ObservationMismatch",
+                                  f"$.{path}.observed", setting["observed"]))
+        elif measured != setting["observed"]:
             errors.append(Finding(f"{prefix}: observed {setting['observed']!r}, evidence contains {measured!r}",
                                   "TRUST.ObservationMismatch", f"$.{path}.observed", setting["observed"], measured))
         for field in ("unit", "method", "population", "evaluated_at"):

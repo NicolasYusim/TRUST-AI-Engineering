@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS events (
 
 
 class TicketRuntime:
-    def __init__(self, database: Path, root: Path, *, allowed_signers=None):
+    def __init__(self, database: Path, root: Path, *, allowed_signers=None, signature_mode="exact-commit"):
+        self.signature_mode = signature_mode
         self.allowed_signers = allowed_signers
         self.root = root.resolve()
         self.db = sqlite3.connect(database, timeout=15, isolation_level=None)
@@ -59,9 +60,9 @@ class TicketRuntime:
 
     def _migrate(self):
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version > 2:
+        if version > 3:
             raise ValueError("unsupported ticket store version")
-        if version == 2:
+        if version == 3:
             return
         # executescript would commit the transaction before running the DDL.
         for statement in SCHEMA.split(";"):
@@ -86,7 +87,30 @@ class TicketRuntime:
         # A verified run UUID already binds the canonical manifest. Keep historical
         # rows for receipts and share revocation across all old path aliases.
         self.db.execute("CREATE INDEX IF NOT EXISTS claims_run ON claims(run_id)")
-        self.db.execute("PRAGMA user_version=2")
+        self.db.execute("CREATE TABLE IF NOT EXISTS claim_checks ("
+                        "claim TEXT PRIMARY KEY REFERENCES claims(id), verification TEXT NOT NULL)")
+        # v2 did not record the caller's trust requirements. A historic receipt
+        # remains valid, but a pending side effect needs fresh authorization.
+        if version == 2:
+            self._retire_permits()
+        self.db.execute("PRAGMA user_version=3")
+
+    def _retire_permits(self, claim=None):
+        pending = self.db.execute("SELECT id FROM permits WHERE consumed=0 AND (? IS NULL OR claim=?)",
+                                  (claim, claim)).fetchall()
+        for row in pending:
+            self.db.execute("UPDATE permits SET consumed=1 WHERE id=?", (row["id"],))
+            self._log("permit_invalidated", row["id"], "claim verification requirements changed")
+
+    def _verify(self, manifest, run_id):
+        verification = {}
+        record = verify_run(self.root, manifest, run_id, allowed_signers=self.allowed_signers,
+                            signature_mode=self.signature_mode, verification=verification)
+        return record, json.dumps(verification, sort_keys=True)
+
+    def _requirements(self, revision):
+        row = self.db.execute("SELECT verification FROM claim_checks WHERE claim=?", (revision,)).fetchone()
+        return row["verification"] if row else None
 
     def close(self):
         self.db.close()
@@ -124,20 +148,30 @@ class TicketRuntime:
             self._log("withdraw", actor, json.dumps([tenant, queue]))
 
     def register(self, manifest, run_id):
-        record = verify_run(self.root, manifest, run_id, allowed_signers=self.allowed_signers)
+        record, verification = self._verify(manifest, run_id)
         if record["status"] != "passed":
             raise Denied("evaluation failed its gates")
         spec = record["spec"]
         manifest = spec["manifest"]
         with self.transaction():
             existing = self.db.execute(
-                "SELECT id FROM claims WHERE run_id=? ORDER BY rowid LIMIT 1", (run_id,)
+                "SELECT id, digest FROM claims WHERE run_id=? ORDER BY rowid LIMIT 1", (run_id,)
             ).fetchone()
             if existing:
-                return existing["id"]
-            revision = str(uuid.uuid4())
-            self.db.execute("INSERT INTO claims VALUES (?,?,?,?,?,?,NULL)",
-                            (revision, manifest, spec["profile_name"], run_id, record["sha256"], digest(spec)))
+                revision = existing["id"]
+                if existing["digest"] != record["sha256"]:
+                    raise Denied("claim evidence has changed")
+                previous = self._requirements(revision)
+                if previous == verification:
+                    return revision
+                if previous and json.loads(previous)["signature_verified"]:
+                    raise Denied("signed claim requirements changed. Register a new run")
+                self._retire_permits(revision)
+            else:
+                revision = str(uuid.uuid4())
+                self.db.execute("INSERT INTO claims VALUES (?,?,?,?,?,?,NULL)",
+                                (revision, manifest, spec["profile_name"], run_id, record["sha256"], digest(spec)))
+            self.db.execute("INSERT OR REPLACE INTO claim_checks VALUES (?,?)", (revision, verification))
             self._log("claim_verified", revision, run_id)
         return revision
 
@@ -165,7 +199,12 @@ class TicketRuntime:
         if not self.db.execute("SELECT 1 FROM tickets WHERE tenant=? AND ticket=?", (tenant, ticket)).fetchone():
             raise Denied("unknown ticket in tenant")
         try:
-            record = verify_run(self.root, claim["manifest"], claim["run_id"], allowed_signers=self.allowed_signers)
+            required = self._requirements(revision)
+            if required is None:
+                raise Denied("register the legacy claim again before authorizing")
+            record, verified = self._verify(claim["manifest"], claim["run_id"])
+            if verified != required:
+                raise Denied("claim signature or verification requirements changed")
             granted_path = self._manifest(grant["manifest"])
         except (OSError, ValueError, KeyError) as exc:
             raise Denied(f"claim {revision} is stale: {exc}") from exc

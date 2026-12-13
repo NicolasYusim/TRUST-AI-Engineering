@@ -155,3 +155,13 @@ trust eval review .trust/components/agent/trust.yaml --run-id OLD_ID --accept-cu
 ```
 
 This writes a new record with its own ID, the earlier ID, a review timestamp and the current approval digest. It preserves measurement times, outcomes and inputs. It never launches the producer or modifies the previous record. Update the required ID in CI after reviewing the result. An expired exception, failed measurement or changed evaluation inputs block reuse. The host controls access to records and authenticates reviewers. The digest alone cannot authenticate an approver.
+
+## Tracked projects and diagnostic scope
+
+A [tracked project](migration-0.2.md#from-028) can run `lint` and `doctor` without executing tests. Whole-project `verify` and `check` run its tracked tests. A 1.1 inventory pins the paths, dependencies, runner and collected IDs of each target. Only a full manifest can satisfy component controls, measurement requirements and profile gates.
+
+The JSON report keeps a decision, baseline fingerprint and required outcomes for each tracked target. SARIF identifies missing inputs, changed inputs, failed tests and inventory changes separately. Review `doctor --privacy` findings for tracked targets, dependencies and tests. Files over 16 MiB, binary data and non-UTF-8 inputs require separate review and cause this privacy check to fail. Static checks cannot infer arbitrary dynamic imports or detect every private string.
+
+Operational counts in attempts, effects and tokens must be nonnegative integers. Milliseconds, days and monetary amounts must be nonnegative. Ratios range from 0 to 1 and percentages from 0 to 100. A measured setting records an observation independently of its configured limit. An extra test failure invalidates a passing run even when every required test passed.
+
+When a reviewed dataset or cohort has no expected `review` cases, a `review_rate` gate with an implicit label produces a warning. Set `review_label` explicitly to confirm the class, including when zero examples are intentional. Strict lint, strict doctor and independent scoring require that clarification.

@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: '3.13'
       # Install your project and test dependencies here.
-      - uses: NicolasYusim/TRUST-AI-Engineering@v0.2.8
+      - uses: NicolasYusim/TRUST-AI-Engineering@v0.2.9
         id: trust
         with:
           sarif: 'true'
@@ -62,3 +62,9 @@ Supply each [record](evaluation-runs.md#require-a-specific-run-in-ci) in the che
 ## Review the trust boundary
 
 The checked-out project controls its test code. Run fork pull requests with read-only permissions and without secrets on disposable runners. Avoid privileged pull request workflows that execute the contributor's code. Protect your required checks and reviewed records separately. For immutable action selection, pin the full commit SHA of the reviewed release. Review report contents before sharing them, especially parameterized test IDs and data supplied by manifests.
+
+## Signed records and report freshness
+
+Set `require-signature` to the runner path of an independently provisioned allowed signers file. The default `signature-mode` is `exact-commit`. For `verified-inputs`, fetch the original signed commit too, for example with `fetch-depth: 0` on checkout. See [verification modes](provenance.md#verify-a-record-committed-later).
+
+The action uses a new report directory for each call and checks the invocation ID, exit decision and matching SARIF UUID before rendering the summary. For custom workflows use a fresh directory, check the exit status and compare the invocation ID. A protected input or unwritable destination cannot be replaced by a failure report.

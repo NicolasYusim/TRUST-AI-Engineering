@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.2.9] - 2026-12-13
+
+- Keep malformed observations out of diagnostics. Check tracked data for privacy and identify inputs that need manual review.
+- Persist signature requirements across runtime restarts. Add [verification against signed inputs](docs/provenance.md#verify-a-record-committed-later) for evidence committed later. Review the [SQLite upgrade](docs/ticket-runtime.md#upgrading-the-store) before opening an existing store.
+- Follow imports from implementation scripts. Preserve tracked scope on refresh, pin it with inventory 1.1 and report failures separately for each target. Replace stale success reports on malformed tracking data and verify Action report IDs.
+- Check operational units and additional test failures. Flag ambiguous review labels, align JSON equality with Draft 2020-12 and load only the selected reference examples.
+- See the [upgrade guide](docs/migration-0.2.md#from-028) for compatibility and migration steps.
+
 ## [0.2.8] - 2026-12-13
 
 - Bind standard metrics to matching scorers and validate implicit thresholds. Accept explicit reporting precision while comparing full scores. Validate batch telemetry across the run lifecycle.

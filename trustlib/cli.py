@@ -19,8 +19,8 @@ from .evidence import subject_paths
 from .reporting import VERBOSE, Finding, as_sarif, check_output_target, issue, portable_report
 from .runs import RUN_ID, enforce_scoring, generate, preflight, review, verify_run, write_json
 from .protocol import PROFILE, assessment, scorer_warnings
-from .tracking import TRACK, load_tracks, track, verify_tracks
-from .workspace import check_inventory, doctor, inventory, placeholders, referenced_metadata
+from .tracking import TRACK, inspect_tracks, track, verify_tracks
+from .workspace import TrackedInventoryError, check_inventory, doctor, inventory, placeholders, referenced_metadata
 from .policy import (
     CONFIG_VERSION, POLICY_PATH, SPEC_FILES, STANDARD_20, check_config,
     installed_specs_root, load_policy, normalized_hash, spec_root,
@@ -809,12 +809,16 @@ def _check_runs(root, requirements, report, args):
         matches = [path for path, item in report["components"].items() if item["component"] == component]
         path = matches[0] if len(matches) == 1 else None
         result = {"component": component, "profile": profile, "run_id": run_id, "decision": "failed"}
+        result["signature_verified"] = False
         report["required_runs"].append(result)
         label = f"{component}:{profile}"
         try:
             if path is None:
                 raise ValueError("expected exactly one matching component")
-            record = verify_run(root, path, run_id, expected_profile=profile, allowed_signers=args.require_signature)
+            verification = {}
+            record = verify_run(root, path, run_id, expected_profile=profile, allowed_signers=args.require_signature,
+                                signature_mode=args.signature_mode, verification=verification)
+            result.update(verification)
             if record["spec"]["component"] != component:
                 raise ValueError("component identity changed during verification")
             result["gates"], result["case_coverage"], problems = assessment(root, record["spec"], record["evidence"])
@@ -866,9 +870,10 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--minimal", action="store_true", help="start with file fingerprints and tests only")
     tracking = subparsers.add_parser("track", help="pin a file and passing tests without asserting controls")
     tracking.add_argument("path")
-    tracking.add_argument("--tests", action="append", required=True, metavar="FILE")
+    tracking.add_argument("--tests", action="append", metavar="FILE")
     tracking.add_argument("--dependency", action="append", default=[], metavar="FILE")
-    tracking.add_argument("--runner", choices=("unittest", "pytest"), default="unittest")
+    tracking.add_argument("--runner", choices=("unittest", "pytest"))
+    tracking.add_argument("--replace-scope", action="store_true", help="replace tests and dependencies during --refresh")
     tracking.add_argument("--refresh", action="store_true", help="explicitly replace the reviewed baseline")
     add_parser = subparsers.add_parser(
         "add",
@@ -926,7 +931,10 @@ def build_parser() -> argparse.ArgumentParser:
     check_parser.add_argument("--json-out", type=Path)
     check_parser.add_argument("--sarif-out", type=Path)
     verify_parser.add_argument("--run-id")
-    for command in (verify_parser, check_parser):
+    compare = subparsers.add_parser("compare", help="compare outcomes from two completed evaluation runs")
+    for command in (verify_parser, check_parser, compare):
+        command.add_argument("--signature-mode", choices=("exact-commit", "verified-inputs"), default="exact-commit",
+                             help="verified-inputs requires a signature and the original Git commit")
         command.add_argument("--require-signature", type=Path, metavar="ALLOWED_SIGNERS",
                              help="verify a signed run against this trusted OpenSSH allowed signers file")
     evaluation = subparsers.add_parser("eval").add_subparsers(dest="operation", required=True)
@@ -951,7 +959,6 @@ def build_parser() -> argparse.ArgumentParser:
     demo = runtime.add_parser("demo", help="exercise SQLite permit revocation and lost-response recovery")
     demo.add_argument("manifest")
     demo.add_argument("--profile", default="offline")
-    compare = subparsers.add_parser("compare", help="compare outcomes from two completed evaluation runs")
     compare.add_argument("left")
     compare.add_argument("right")
     for command in (add_parser, check_parser, compare, verify_parser, run, prepare):
@@ -997,10 +1004,6 @@ def _protected_inputs(root):
     paths = manifest_paths(root)
     protected = referenced_metadata(root, paths)
     protected.add(root / TRACK)
-    if (root / TRACK).is_file():
-        for entry in load_tracks(root)["targets"].values():
-            if isinstance(entry, dict) and isinstance(entry.get("inputs"), dict):
-                protected.update(root / name for name in entry["inputs"])
     protected.update(spec_root(root) / name for name in SPEC_FILES)
     protected.update([root / ".trust/config.json", root / ".trust/inventory.json"])
     for path in paths:
@@ -1102,10 +1105,26 @@ def _dispatch(args) -> int:
         emit("Run: trust init")
         return 2
 
+    if args.command == "verify" and (args.require_signature or args.signature_mode != "exact-commit") and not args.run_id:
+        raise ValueError("--require-signature requires --run-id")
+    if (args.command in ("lint", "verify") and not args.paths and not getattr(args, "run_id", None)
+            and (root / TRACK).is_file()):
+        _load_repository_specs(root)
+        paths = manifest_paths(root)
+        check_inventory(root, paths)
+        if args.command == "lint":
+            inspect_tracks(root)
+        else:
+            report = {"commands_run": 0, "findings": []}
+            if not verify_tracks(root, report):
+                return 1
+        emit("OK: tracked targets")
+        if not paths:
+            return 0
     if args.command == "doctor" and (root / TRACK).is_file():
-        from .tracking import inspect_tracks
         from .workspace import privacy_errors, run_warning
         _load_repository_specs(root)
+        check_inventory(root, manifest_paths(root))
         inspect_tracks(root)
         if manifest_paths(root):
             return doctor(root, manifest_paths(root), args.strict, privacy=args.privacy)
@@ -1121,8 +1140,6 @@ def _dispatch(args) -> int:
         emit(json.dumps(inventory(root, manifest_paths(root)), indent=2))
         return 0
 
-    if args.command == "verify" and args.require_signature and not args.run_id:
-        raise ValueError("--require-signature requires --run-id")
     if args.command in ("eval", "compare", "runtime") or (args.command == "verify" and args.run_id):
         try:
             if args.command == "runtime":
@@ -1131,7 +1148,9 @@ def _dispatch(args) -> int:
                 return 0
             if args.command == "compare":
                 from .comparison import compare_runs
-                print(json.dumps(portable_report(compare_runs(root, args.left, args.right), root), indent=2))
+                comparison = compare_runs(root, args.left, args.right, allowed_signers=args.require_signature,
+                                          signature_mode=args.signature_mode)
+                print(json.dumps(portable_report(comparison, root), indent=2))
                 return 0
             if args.command == "eval" and args.operation == "preflight":
                 spec = preflight(root, args.manifest, args.profile, collect=args.collect, imports=args.check_imports)
@@ -1151,7 +1170,8 @@ def _dispatch(args) -> int:
             else:
                 if len(args.paths) != 1:
                     raise ValueError("verify --run-id requires exactly one manifest")
-                record = verify_run(root, args.paths[0], args.run_id, allowed_signers=args.require_signature)
+                record = verify_run(root, args.paths[0], args.run_id, allowed_signers=args.require_signature,
+                                    signature_mode=args.signature_mode)
             emit(f"{record['run_id']} {record['status']}")
             if record["status"] in ("passed", "failed"):
                 gates, counts, problems = assessment(root, record["spec"], record["evidence"])
@@ -1251,7 +1271,8 @@ def _dispatch(args) -> int:
         except argparse.ArgumentTypeError as exc:
             requirements = []
             argument_error = str(exc)
-        if not argument_error and (args.require_dataset or args.require_independent_scoring or args.require_signature) and not requirements:
+        if not argument_error and not requirements and (args.require_dataset or args.require_independent_scoring
+                                                        or args.require_signature or args.signature_mode != "exact-commit"):
             argument_error = "Scoring requirements need at least one --require-run"
         if args.invocation_id is not None:
             if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", args.invocation_id) or sensitive(args.invocation_id):
@@ -1278,7 +1299,7 @@ def _dispatch(args) -> int:
             if tracked:
                 tracked_digest = sha256_file(root / TRACK)
             if tracked and not manifest_paths(root) and not framework:
-                if args.require_inventory or args.require_explicit_controls or args.require_measurements or requirements:
+                if args.require_explicit_controls or args.require_measurements or requirements:
                     raise ValueError("component requirements need full manifests")
                 code = 0
             else:
@@ -1287,7 +1308,8 @@ def _dispatch(args) -> int:
                 if sha256_file(root / TRACK) != tracked_digest:
                     raise ValueError("tracking baseline changed during evaluation")
                 protected = {p: sha256_file(p) for p in _protected_inputs(root) if p.is_relative_to(root) and p.is_file()}
-                verify_tracks(root, report)
+                if not verify_tracks(root, report):
+                    code = 1
                 if any(sha256_file(path) != expected for path, expected in protected.items()):
                     raise ValueError("project input changed during tracked tests")
                 emit(f"{len(report['tracked'])} tracked target(s) checked for freshness and passing tests.")
@@ -1310,6 +1332,14 @@ def _dispatch(args) -> int:
                         _print_errors([f"{path}: {message}"])
                         code = 1
             _check_runs(root, requirements, report, args)
+        except TrackedInventoryError as exc:
+            for name in exc.targets or [TRACK]:
+                message = Finding(f"{name}: tracked inventory differs. Review trust inventory before updating the pin.",
+                                  "TRUST.TrackedInventoryChanged", subject=name)
+                report["findings"].append(issue(root, ".trust/inventory.json", None, message, message.rule))
+                report.setdefault("tracked", {})[name] = dict(decision="failed", required_tests={}, fingerprint=None)
+                _print_errors([message])
+            code = 1
         except (ValueError, OSError, TypeError, KeyError, AttributeError, IndexError,
                 OverflowError, RecursionError, re.error) as exc:
             message = str(exc) if isinstance(exc, ValueError) else "invalid configuration or unreadable project data"

@@ -41,21 +41,27 @@ def _statement(record, revision, evaluator, version, ci):
                 git_commit=revision, evaluator_version=evaluator, trust_version=version, invocation_id=ci)
 
 
+def _check_bytes(root, spec, revision):
+    if _command(["git", "--no-replace-objects", "cat-file", "-t", revision], root).strip() != b"commit":
+        raise ValueError("missing signed commit")
+    # Bind the declared bytes to the commit, including untracked/ignored files.
+    inputs = {spec["manifest"], *spec["subject_inputs"]}
+    for exception in load_json_yaml(local_file(root, spec["manifest"]), root)["exceptions"]:
+        path = spec_root(root) / "exceptions" / (exception + ".yaml")
+        inputs.add(path.relative_to(root).as_posix())
+        inputs.update(load_json_yaml(path, root)["evidence"])
+    for name in sorted(inputs):
+        if _command(["git", "--no-replace-objects", "cat-file", "blob", revision + ":" + name], root) != local_file(root, name).read_bytes():
+            raise ValueError("commit the measured inputs before signing or restore the signed inputs")
+
+
 def sign_run(root, manifest, run_id, key, evaluator):
     record = _verify_measurement(root, manifest, run_id)
     if approval_digest(root, manifest) != record.get("approval_digest"):
         raise ValueError("review current exceptions before signing")
     spec = record["spec"]
     revision = _revision(root)
-    # Bind the declared bytes to the commit, including untracked/ignored files.
-    inputs = {spec["manifest"], *spec["subject_inputs"]}
-    for exception in load_json_yaml(local_file(root, manifest), root)["exceptions"]:
-        path = spec_root(root) / "exceptions" / (exception + ".yaml")
-        inputs.add(path.relative_to(root).as_posix())
-        inputs.update(load_json_yaml(path, root)["evidence"])
-    for name in sorted(inputs):
-        if _command(["git", "show", revision + ":" + name], root) != local_file(root, name).read_bytes():
-            raise ValueError("commit the measured inputs before signing")
+    _check_bytes(root, spec, revision)
     invocation = None
     if os.getenv("GITHUB_ACTIONS") == "true":
         if os.getenv("GITHUB_SHA") != revision:
@@ -72,7 +78,9 @@ def sign_run(root, manifest, run_id, key, evaluator):
         out.write("\n")
 
 
-def verify_signature(root, record, allowed_signers=None):
+def verify_signature(root, record, allowed_signers=None, *, mode="exact-commit", verification=None):
+    if mode not in ("exact-commit", "verified-inputs"):
+        raise ValueError("invalid signature mode")
     trusted = allowed_signers or os.getenv("TRUST_ALLOWED_SIGNERS")
     if not trusted or not Path(trusted).is_file():
         raise ValueError("run signature requires a trusted allowed signers file")
@@ -84,7 +92,9 @@ def verify_signature(root, record, allowed_signers=None):
         raise ValueError("invalid signature envelope")
     claim = envelope["statement"]
     if (not isinstance(claim, dict) or not isinstance(envelope["signature"], str)
-            or claim != _statement(record, _revision(root), claim.get("evaluator_version"),
+            or not isinstance(claim.get("git_commit"), str)
+            or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", claim["git_commit"])
+            or claim != _statement(record, claim["git_commit"], claim.get("evaluator_version"),
                                     claim.get("trust_version"), claim.get("invocation_id"))):
         raise ValueError("attestation differs from run or checkout")
     with tempfile.TemporaryDirectory() as directory:
@@ -92,4 +102,13 @@ def verify_signature(root, record, allowed_signers=None):
         sig.write_text(envelope["signature"], encoding="utf-8")
         _command(["ssh-keygen", "-Y", "verify", "-f", str(Path(trusted).resolve()), "-I", PRINCIPAL,
                   "-n", NAMESPACE, "-s", str(sig)], root, _message(claim))
+    revision = claim["git_commit"]
+    if mode == "exact-commit" and revision != _revision(root):
+        raise ValueError("attestation differs from run or checkout")
+    if mode == "verified-inputs":
+        _check_bytes(root, record["spec"], revision)
+    if verification is not None:
+        from .runs import digest
+        verification.update(signature_verified=True, verification_mode=mode, attestation_digest=digest(envelope),
+                            **{key: claim[key] for key in ("git_commit", "evaluator_version", "trust_version", "invocation_id")})
     return claim

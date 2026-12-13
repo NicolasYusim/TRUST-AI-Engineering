@@ -11,9 +11,22 @@ from .protocol import scorer_warnings
 from .privacy import emit, sensitive
 
 
+class TrackedInventoryError(ValueError):
+    def __init__(self, targets):
+        self.targets = sorted(targets)
+        super().__init__("Tracked inventory differs from .trust/inventory.json. Review trust inventory. "
+                         + ", ".join(self.targets))
+
+
 def inventory(root, paths):
-    return {"schema_version": "1.0",
-            "components": {p.parent.name: p.relative_to(root).as_posix() for p in paths}}
+    from .tracking import TRACK, load_tracks, scope
+
+    result = {"schema_version": "1.0",
+              "components": {p.parent.name: p.relative_to(root).as_posix() for p in paths}}
+    if (root / TRACK).is_file():
+        targets = load_tracks(root)["targets"]
+        result.update(schema_version="1.1", tracked={name: scope(item) for name, item in targets.items()})
+    return result
 
 
 def check_inventory(root, paths, required=False):
@@ -24,6 +37,16 @@ def check_inventory(root, paths, required=False):
         return
     expected = load_json_yaml(file, root)
     actual = inventory(root, paths)
+    if isinstance(expected, dict):
+        if expected.get("schema_version") == "1.0" and "tracked" in actual:
+            if required:
+                raise TrackedInventoryError(actual["tracked"])
+            actual = dict(schema_version="1.0", components=actual["components"])
+        if expected.get("schema_version") == "1.1" and isinstance(expected.get("tracked"), dict):
+            prior, current = expected["tracked"], actual.get("tracked", {})
+            changes = [k for k in prior.keys() | current.keys() if prior.get(k) != current.get(k)]
+            if changes or "tracked" not in actual:
+                raise TrackedInventoryError(changes)
     if expected != actual:
         previous = expected.get("components") if isinstance(expected, dict) else None
         changes = ""
@@ -94,6 +117,21 @@ def referenced_metadata(root, paths):
             return
         files.add(root / ref)
 
+    if (root / ".trust/track.json").is_file():
+        from .tracking import load_tracks
+        try:
+            targets = load_tracks(root)["targets"]
+        except (OSError, ValueError):
+            targets = {}  # The gate still diagnoses the malformed tracking baseline.
+        for name, entry in targets.items():
+            include(name, structured=True)
+            if isinstance(entry, dict):
+                for key in ("dependencies", "tests", "inputs"):
+                    refs = entry.get(key)
+                    if isinstance(refs, (list, dict)):
+                        for ref in refs:
+                            include(ref, structured=True)
+
     for path in (spec_root(root) / "exceptions").glob("*.yaml"):
         try:
             source, error = repository_file(root, path.relative_to(root).as_posix())
@@ -135,8 +173,17 @@ def privacy_errors(root, paths):
         if error:
             yield "Cannot verify privacy of a referenced metadata file."
             continue
+        if source.stat().st_size > 16 * 1024 * 1024:
+            yield f"{relative}: privacy scan skipped (over 16 MiB). Review separately."
+            continue
         try:
             text = source.read_text(encoding="utf-8")
+            if "\x00" in text:
+                raise UnicodeError
+        except UnicodeError:
+            yield f"{relative}: privacy scan skipped (binary or non-UTF-8). Review separately."
+            continue
+        try:
             if source.suffix == ".jsonl":
                 private = any(sensitive(strict_json(line)) for line in text.splitlines() if line.strip())
             elif source.suffix in (".yaml", ".json", ".yml") or text.lstrip().startswith(("{", "[")):
@@ -145,7 +192,7 @@ def privacy_errors(root, paths):
                 private = sensitive(text)
         except (ValueError, RecursionError):
             # Auxiliary files may be free-form text.
-            private = sensitive(source.read_text(encoding="utf-8", errors="replace"))
+            private = sensitive(text)
         if private:
             yield f"{relative} contains possibly sensitive metadata. Review test IDs and settings."
 

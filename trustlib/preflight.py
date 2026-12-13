@@ -9,7 +9,7 @@ from collections import deque
 from pathlib import Path
 
 from .evidence import tests_for_file
-from .schema import repository_file, sha256_file
+from .schema import load_json_yaml, repository_file, sha256_file
 
 
 def copy_inputs(root, spec, checkout):
@@ -43,7 +43,7 @@ def pytest_inputs(root, tests):
                 yield name
 
 
-def check_inputs(root, spec):
+def check_inputs(root, spec, *, sources=()):
     """Catch omitted local modules. Custom import hooks still need collection."""
     files = set(spec["subject_inputs"])
     command = spec["command"]
@@ -82,8 +82,19 @@ def check_inputs(root, spec):
     test_roots = [Path("."), *sorted({Path(t).parent for t in targets})]
     if command[2] == "unittest":
         test_roots.insert(0, start)
+    # Tests may launch a script without importing it. Follow each declared entry
+    # separately so equally named siblings resolve relative to the correct script.
+    if "manifest" in spec:
+        path, error = repository_file(root, spec["manifest"])
+        if error:
+            raise ValueError("invalid evaluation manifest")
+        sources = load_json_yaml(path, root)["implementation"]["code"]
+    imports = _imports(root, files, sorted(targets), test_roots, "tests")
+    for source in sources:
+        if source.endswith(".py"):
+            imports.update(_imports(root, files, [source], [Path(source).parent, Path(".")], "implementation"))
     return {
-        "tests": _imports(root, files, sorted(targets), test_roots, "tests"),
+        "tests": imports,
         "producer": _imports(root, files, [spec["producer"]], [Path(spec["producer"]).parent], "producer")
                     if "producer" in spec else set(),
     }
@@ -92,7 +103,7 @@ def check_inputs(root, spec):
 def _imports(root, files, entries, search, role):
     """Walk static imports with the search roots of this process, never importing project code."""
     pending = deque((Path(f), ()) for f in entries)
-    if role == "tests":
+    if role in ("tests", "implementation"):
         for file in entries:
             for parent in Path(file).parents:
                 init = parent / "__init__.py"

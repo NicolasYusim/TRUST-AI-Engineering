@@ -51,13 +51,14 @@ def summarize(record, root=None):
             "usd_per_correct_task": total_cost/correct if total_cost is not None and correct else None}
 
 
-def compare_runs(root, left_id, right_id):
+def compare_runs(root, left_id, right_id, *, allowed_signers=None, signature_mode="exact-commit"):
     if left_id == right_id:
         raise ValueError("choose two different runs")
     records = []
     for run_id in (left_id, right_id):
         header = read_run(root, run_id)
-        records.append(verify_run(root, header["spec"]["manifest"], run_id))
+        records.append(verify_run(root, header["spec"]["manifest"], run_id,
+                                  allowed_signers=allowed_signers, signature_mode=signature_mode))
     left, right = records
     for field in ("component", "manifest", "contract_digest", "protocol", "subject_inputs", "gates", "command", "test_ids"):
         if left["spec"][field] != right["spec"][field]:

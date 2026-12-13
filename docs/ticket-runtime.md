@@ -39,7 +39,11 @@ Each permit also records the ticket revision. A successful transfer increments t
 
 ## Upgrading the store
 
-Stop older writers and back up the dedicated SQLite store before opening it with 0.2.7. The controller migrates versions 0 and 1 to `PRAGMA user_version=2` under a single write transaction. Keep older binaries away from an upgraded store.
+Stop older writers and back up the dedicated SQLite store before opening it with 0.2.9. The controller upgrades store versions 0 through 2 to `PRAGMA user_version=3` in one transaction. Keep older binaries away from an upgraded store.
+
+Version 2 could not distinguish a signed registration from an unsigned one. Migration retires its outstanding permits. All legacy claims need explicit re-registration under the intended trust settings before new work. Registering a legacy claim retires any remaining permits for it. Receipts, revocations and events survive the upgrade.
+
+The controller stores the required checks, policy digest, signature mode and verified attestation identity with each claim. It stores no signer file path. Reopen a signed store with the same verification requirements and a currently trusted key. Removing the signature or omitting required trust configuration blocks both permit issuance and execution. Register a new evaluation to change a signed claim's requirements.
 
 When revision columns are missing, the controller closes all outstanding permits. A store opened by 0.2.5 can carry a default revision of zero even after a later upgrade to 0.2.6. In these stores every outstanding zero-revision permit is ambiguous, including genuine first permits. The migration retires them once. It preserves later revisions, completed operations and receipts. Check the `permit_invalidated` events, review the current queue and issue fresh permits where needed.
 

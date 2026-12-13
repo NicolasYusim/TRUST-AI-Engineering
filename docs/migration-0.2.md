@@ -1,20 +1,37 @@
-# Upgrade an existing project to 0.2.8
+# Upgrade an existing project to 0.2.9
 
 Install the release in your project environment if you import `trustlib`.
 
 ```sh
-python -m pip install --upgrade trust-ai-engineering==0.2.8
+python -m pip install --upgrade trust-ai-engineering==0.2.9
 trust --version
 ```
 
 The PyPI distribution is `trust-ai-engineering`. The executable is `trust`.
+
+## From 0.2.8
+
+1. Keep your existing 2.1 manifests, 1.1 or 1.2 results and 1.0 runs. Stop SQLite writers and back up the [ticket store](ticket-runtime.md#upgrading-the-store) before opening it. Re-register legacy claims with the intended signer settings, review pending work and issue new permits. Completed receipts remain available.
+2. Run `trust lint --strict` and `trust doctor --strict --privacy`. Declare modules imported by implementation scripts, including scripts invoked by subprocess. Inspect any skipped binary or large files separately. Review invalid count values, extra failed tests and implicit review labels before regenerating evidence.
+3. For a tracked project run `trust inventory`. Review the new `tracked` section and commit the result as `.trust/inventory.json`. Version 1.0 still pins components. When tracked targets exist, `check --require-inventory` requires version 1.1. Projects with only manifests keep the original format.
+4. Run `trust check --require-inventory` and your required profiles. The default signature check still pins the exact commit. Use [verified inputs](provenance.md#verify-a-record-committed-later) only when the signed commit is available.
+
+### Refresh a tracked target
+
+```sh
+trust track model.json --refresh
+trust track model.json --refresh --dependency prompt.json
+trust check
+```
+
+Refresh preserves the runner, test files and dependencies. Additional files extend the scope. Changing runners, removing a file or dropping collected test IDs requires an explicit replacement. For example, after reviewing a pytest migration, run `trust track model.json --refresh --replace-scope --runner pytest --tests tests/test_model.py --dependency prompt.json`. List **all** retained test files and dependencies with this option. The command prints changes and replaces the baseline only after successful collection, execution and input checks. Review the inventory diff separately. A refresh alone never rewrites the inventory.
 
 ## From 0.2.7
 
 1. Keep existing manifests and results. Version 0.2.8 reads 2.1 manifests, 1.1 and 1.2 results, and compatible 1.0 runs. No database migration is needed from 0.2.7. Run `trust init` to update stock project schemas with portable patterns. Merge customized schemas manually. The validator now checks `maxLength`, requires calendar dates in `YYYY-MM-DD` form and flags unsupported project schema keywords.
 2. Run `trust lint --strict` and `trust doctor --strict --privacy`. Declare every required test module, local helper and applicable pytest configuration. Review standard metric names, batch usage and thresholds. Invalid configurations can now fail before any test or producer starts. Include changed inputs when regenerating evidence.
 3. Rerun the bundled offline triage and micrograd profiles if you use them. The published Sol and Astra records still verify unchanged. If policy requires executable controls, rerun profiles with their required test IDs and the current `control-tests.json`. Existing permits tied to stale evidence will be denied. [Policy and signatures](provenance.md)
-4. Existing projects can keep using `trust add`. File tracking is optional. `trust init --minimal` creates an empty tracking inventory that fails until you add a target. Run `trust track FILE --tests TEST` on trusted code. Collection imports tests, then every collected test must pass. List all tests and dependencies again when refreshing. The previous baseline survives a failed refresh. A mixed project must pass both tracking and component checks. Pin component inventory for full assurance. When migrating a tracked target to a full manifest, review its removal from `.trust/track.json` and retire that file when empty.
+4. Existing projects can keep using `trust add`. File tracking is optional. `trust init --minimal` creates an empty tracking inventory that fails until you add a target. Run `trust track FILE --tests TEST` on trusted code. Collection imports tests, then every collected test must pass. See the refresh instructions above. The previous baseline survives a failed refresh. A mixed project must pass both tracking and component checks. Pin component inventory for full assurance. When migrating a tracked target to a full manifest, review its removal from `.trust/track.json` and retire that file when empty.
 
 ## From 0.2.6
 
@@ -55,7 +72,7 @@ If `pipx list` shows a previous T.R.U.S.T. installation from this repository und
 
 ```sh
 pipx uninstall trust-ai
-pipx install trust-ai-engineering==0.2.8
+pipx install trust-ai-engineering==0.2.9
 trust --version
 trust demo
 ```
@@ -79,7 +96,7 @@ The suite path and SHA-256 identify the primary file. The component fingerprint 
 
 ## Migrating from 0.1.0
 
-1. Install the 0.2.8 wheel in the environment running the CLI. From the external project root, run `trust init`. It upgrades the byte-identical 0.1.0 component schema. If the project customized its local specs, reconcile the reported files with the new wheel's `share/trust-ai-engineering/` directory and preserve local policy decisions.
+1. Install the 0.2.9 wheel in the environment running the CLI. From the external project root, run `trust init`. It upgrades the byte-identical 0.1.0 component schema. If the project customized its local specs, reconcile the reported files with the new wheel's `share/trust-ai-engineering/` directory and preserve local policy decisions.
 2. Set the component manifest's `schema_version` to `2.1`. Run its declared unittest command with `-v` and use full IDs such as `test_classifier.ClassifierTests.test_classification` throughout the suite, blocking metrics, slices and result mappings. Use the module names from the same discovery root as CI.
 3. Review the files listed in `implementation.code` and `implementation.tests`. Add any other inputs to `implementation.dependencies`, including data, helpers, model configuration, prompts, tool schemas or policy files used for this claim. The suite path is included automatically. Store provider IDs and inference settings in versioned configuration files. The fingerprint covers the declared file contents.
 4. For each operational setting with a measured basis, keep the policy choice in `value`. Record its observed value, method and result key, and include the corresponding observation in the measurement artifact. See [evidence labels](evidence-labels.md).

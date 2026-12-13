@@ -24,6 +24,9 @@ inputs:
   public:
     description: Hide parameter groups in public reports.
     default: 'false'
+  signature-mode:
+    description: Use exact-commit or verify the original signed inputs with verified-inputs.
+    default: 'exact-commit'
   require-signature:
     description: Trusted OpenSSH allowed signers file for every required run.
     default: ''
@@ -51,6 +54,7 @@ runs:
         TRUST_REQUIRE_DATASET: ${{ inputs.require-dataset }}
         TRUST_REQUIRE_INDEPENDENT_SCORING: ${{ inputs.require-independent-scoring }}
         TRUST_PUBLIC: ${{ inputs.public }}
+        TRUST_SIGNATURE_MODE: ${{ inputs.signature-mode }}
         TRUST_SIGNERS: ${{ inputs.require-signature }}
         TRUST_REQUIRE_RUN: ${{ inputs.require-run }}
       run: |
@@ -96,6 +100,7 @@ runs:
           false) ;;
           *) echo "public must be true or false" >&2; exit 2 ;;
         esac
+        args+=(--signature-mode "$TRUST_SIGNATURE_MODE")
         if [[ -n "$TRUST_SIGNERS" ]]; then
           args+=(--require-signature "$TRUST_SIGNERS")
         fi
@@ -106,15 +111,22 @@ runs:
         done <<< "$TRUST_REQUIRE_RUN"
         status=0
         python3 -B "$GITHUB_ACTION_PATH/trust" "${args[@]}" || status=$?
-        if [[ -f "$output/trust-report.json" ]]; then
-          python3 -I - "$output/trust-report.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
-        import json, sys
+        python3 -I - "$output/trust-report.json" "$output/trust.sarif" "$status" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+        import json, os, sys
         with open(sys.argv[1], encoding="utf-8") as report:
             data = json.load(report)
+        current = "gh-{}-{}".format(os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"])
+        if (data.get("invocation_id") != current or not data.get("check_id")
+                or data["decision"] != ("passed" if sys.argv[3] == "0" else "failed")):
+            raise SystemExit("Missing or inconsistent T.R.U.S.T. decision for this invocation")
+        if os.environ["TRUST_SARIF"] == "true":
+            with open(sys.argv[2], encoding="utf-8") as source:
+                details = json.load(source)["runs"][0]["automationDetails"]
+            if details.get("id") != current or details.get("guid") != data["check_id"]:
+                raise SystemExit("T.R.U.S.T. SARIF does not match this invocation")
         print("### T.R.U.S.T.", data["decision"])
         print()
         print(f"Components {len(data['components'])} · Commands {data['commands_run']} · "
               f"Required runs {len(data['required_runs'])} · Findings {len(data['findings'])}")
         PY
-        fi
         exit "$status"

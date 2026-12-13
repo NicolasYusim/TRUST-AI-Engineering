@@ -157,7 +157,7 @@ class UpgradeTests(EvaluationProject):
         for _ in range(2):
             runtime = TicketRuntime(db, self.root)
             try:
-                self.assertEqual(2, runtime.db.execute("PRAGMA user_version").fetchone()[0])
+                self.assertEqual(3, runtime.db.execute("PRAGMA user_version").fetchone()[0])
                 self.assertEqual(0, runtime.db.execute("SELECT COUNT(*) FROM permits WHERE consumed=0").fetchone()[0])
                 self.assertEqual(["0"], [r[0] for r in runtime.db.execute(
                     "SELECT object_id FROM events WHERE event='permit_invalidated'")])
@@ -169,7 +169,7 @@ class UpgradeTests(EvaluationProject):
     def test_unknown_database_version_is_untouched(self):
         file = self.root / "future.db"
         db = sqlite3.connect(file)
-        db.execute("PRAGMA user_version=3")
+        db.execute("PRAGMA user_version=4")
         db.close()
         old = file.read_bytes()
         with self.assertRaisesRegex(ValueError, "unsupported"):

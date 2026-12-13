@@ -111,7 +111,10 @@ def preflight(root, manifest_path, name=None, *, collect=False, imports=False):
     return spec
 
 
-def decision(spec, evidence, outcomes, *, root=None):
+HARD_OUTCOMES = {"failed", "error", "incomplete", "duplicate", "unexpectedSuccess", "xpass"}
+
+
+def decision(spec, evidence, outcomes, *, root=None, runner_errors=()):
     if not isinstance(outcomes, dict):
         raise ValueError("invalid test outcomes")
     if not isinstance(evidence, dict) or not isinstance(evidence.get("values"), dict):
@@ -131,6 +134,12 @@ def decision(spec, evidence, outcomes, *, root=None):
     for test in spec["test_ids"]:
         if outcomes.get(test) != "passed":
             failed.append(f"{test}: {outcomes.get(test, 'missing')}")
+    # Historical runners already recorded a nonzero exit in runner_errors.
+    # Keep those failure lists reproducible, including their original order.
+    if not runner_errors:
+        required = set(spec["test_ids"])
+        failed.extend(f"{name}: {status}" for name, status in sorted(outcomes.items())
+                      if name not in required and status in HARD_OUTCOMES)
     return failed
 
 
@@ -207,7 +216,7 @@ def generate(root, manifest_path, name=None):
                 raise ValueError("evaluation runner did not complete: " + "; ".join(errors))
             if approval_digest(root, manifest_path) != approval:
                 raise ValueError("exception approval changed during evaluation")
-            failures = decision(spec, evidence, outcomes, root=root) + errors
+            failures = decision(spec, evidence, outcomes, root=root, runner_errors=errors) + errors
             record.update(evidence=evidence, outcomes=outcomes, runner_errors=errors, failures=failures,
                           status="failed" if failures else "passed")
     except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
@@ -243,7 +252,7 @@ def run_path(root, run_id):
 def _validate_completed(record):
     base = installed_specs_root()
     schema = load_json_yaml(base / "schema/run.schema.json", base)
-    errors = validate_schema(record, schema, schema)
+    errors = validate_schema(record, schema, schema, reviewed_text=True)
     if errors:
         # Report the field only. Values can contain producer diagnostics.
         raise ValueError("invalid completed run record at " + errors[0].partition(":")[0])
@@ -259,6 +268,9 @@ def _validate_completed(record):
                 raise ValueError
     except (TypeError, AttributeError, ValueError, KeyError):
         raise ValueError("invalid evaluation run timestamps") from None
+    if record["status"] == "passed" and (record["runner_errors"] or record["failures"]
+            or HARD_OUTCOMES.intersection(record["outcomes"].values())):
+        raise ValueError("recorded decision differs from test outcomes")
     validate_batches(record["evidence"])
     if not all(key.strip() for key in (*record["outcomes"], *record["evidence"]["values"])):
         raise ValueError("empty test or observation name")
@@ -292,7 +304,8 @@ def _verify_measurement(root, manifest_path, run_id, expected_profile=None):
         detail = ". Changed inputs: " + ", ".join(changed) if changed else ""
         raise ValueError("run belongs to a different or stale configuration" + detail)
     check_inputs(root, spec)
-    failures = decision(spec, record["evidence"], record["outcomes"], root=root) + record["runner_errors"]
+    failures = decision(spec, record["evidence"], record["outcomes"], root=root,
+                        runner_errors=record["runner_errors"]) + record["runner_errors"]
     if record["status"] != ("failed" if failures else "passed") or failures != record["failures"]:
         raise ValueError("recorded decision differs from verified evidence")
     return record
@@ -301,12 +314,15 @@ def _verify_measurement(root, manifest_path, run_id, expected_profile=None):
 def enforce_scoring(gates, coverage, checks):
     if "dataset" in checks and coverage["binding"] != "dataset":
         raise ValueError("a reviewed dataset is required")
+    if "independent_scoring" in checks and any(g.get("implicit_review_label") for g in gates.values()):
+        raise ValueError("set review_label explicitly for independent scoring")
     if "independent_scoring" in checks and any(
             g["provenance"] not in ("dataset_verified", "rows_recomputed") for g in gates.values()):
         raise ValueError("all gates require independent scoring")
 
 
-def verify_run(root, manifest_path, run_id, *, expected_profile=None, allowed_signers=None):
+def verify_run(root, manifest_path, run_id, *, expected_profile=None, allowed_signers=None,
+               signature_mode="exact-commit", verification=None):
     record = _verify_measurement(root, manifest_path, run_id, expected_profile)
     current = approval_digest(root, manifest_path)
     if current != record.get("approval_digest"):
@@ -317,9 +333,14 @@ def verify_run(root, manifest_path, run_id, *, expected_profile=None, allowed_si
     if checks:
         gates, counts, _ = assessment(root, record["spec"], record["evidence"])
         enforce_scoring(gates, counts, checks)
-    if "signature" in checks or allowed_signers is not None:
+    if allowed_signers is not None or signature_mode != "exact-commit":
+        checks.add("signature")
+    if verification is not None:
+        verification.update(signature_verified=False, verification_mode="unsigned", checks=sorted(checks),
+                            policy_digest=digest(policy))
+    if "signature" in checks:
         from .provenance import verify_signature
-        verify_signature(root, record, allowed_signers)
+        verify_signature(root, record, allowed_signers, mode=signature_mode, verification=verification)
     return record
 
 

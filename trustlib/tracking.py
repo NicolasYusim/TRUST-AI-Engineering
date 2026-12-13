@@ -5,7 +5,8 @@ from pathlib import Path
 from .evidence import tests_for_file
 from .framework import _run_adapter
 from .preflight import check_inputs
-from .privacy import sensitive
+from .privacy import emit, sensitive
+from .reporting import Finding, issue
 from .runs import digest, local_file, write_json
 from .schema import load_json_yaml, sha256_file
 
@@ -46,74 +47,145 @@ def _command(root, tests, runner):
     raise ValueError("unknown tracking runner")
 
 
-def _run(root, command, files, tests, ids):
-    suite = dict(command=command, test_ids=ids, subject_inputs=files)
-    resolved = [tests_for_file(suite, name) for name in tests]
+def scope(entry):
+    if not isinstance(entry, dict) or set(entry) != {"tests", "dependencies", "runner", "test_ids", "inputs"}:
+        raise ValueError("invalid tracked target")
+    for key in ("tests", "dependencies", "test_ids"):
+        items = entry[key]
+        if (not isinstance(items, list) or not all(isinstance(i, str) and i for i in items)
+                or len(set(items)) != len(items) or sensitive(items)):
+            raise ValueError(f"invalid tracked {key}")
+    if (not entry["tests"] or not entry["test_ids"] or not isinstance(entry["inputs"], dict)
+            or entry["runner"] not in ("unittest", "pytest")):
+        raise ValueError("invalid tracked scope")
+    return {k: entry[k] for k in ("tests", "dependencies", "runner", "test_ids")}
+
+
+def _prepare(root, name, entry):
+    command = _command(root, entry["tests"], entry["runner"])
+    ids = entry["test_ids"]
+    suite = dict(command=command, test_ids=ids, subject_inputs=entry["inputs"])
+    resolved = [tests_for_file(suite, test) for test in entry["tests"]]
     if not all(resolved) or {i for group in resolved for i in group} != set(ids):
         raise ValueError("each tracked test file must supply required IDs")
     try:
-        check_inputs(root, suite)
+        check_inputs(root, suite, sources=[name])
     except ValueError as exc:
         raise ValueError(str(exc).replace("protocol inputs", "--dependency FILE")) from None
-    outcomes, errors = _run_adapter(tuple(command), root)
-    if errors or outcomes != dict.fromkeys(ids, "passed"):
-        raise ValueError("tracked tests failed, changed or did not all pass")
-    return outcomes
+    return tuple(command)
 
 
 def track(root, args):
     path = root / TRACK
     data = load_tracks(root) if path.exists() else {"schema_version": "1.0", "targets": {}}
-    previous = digest(data)
+    previous = digest(data) if path.exists() else None
     if (args.path in data["targets"]) != args.refresh:
         raise ValueError("use --refresh only to replace an existing reviewed baseline")
-    files = _inputs(root, args.path, args.tests, args.dependency)
-    command = _command(root, args.tests, args.runner)
-    collect = list(command)
-    if args.runner == "pytest":
+    if args.replace_scope and not args.refresh:
+        raise ValueError("--replace-scope requires --refresh")
+    old = scope(data["targets"][args.path]) if args.refresh else {}
+    tests, dependencies = args.tests or [], args.dependency
+    runner = args.runner or old.get("runner", "unittest")
+    if args.refresh and not args.replace_scope:
+        tests = list(dict.fromkeys(old["tests"] + tests))
+        dependencies = list(dict.fromkeys(old["dependencies"] + dependencies))
+        if runner != old["runner"]:
+            raise ValueError("changing runners requires --refresh --replace-scope and explicit tests")
+    files = _inputs(root, args.path, tests, dependencies)
+    collect = _command(root, tests, runner)
+    if runner == "pytest":
         collect[3:3] = ["--collect-only", "-q"]
     ids, errors = _run_adapter(tuple(collect), root, collect=True)
     if errors or not ids or len(set(ids)) != len(ids) or sensitive(ids):
         raise ValueError("expected unique, public test IDs from successful collection")
-    _run(root, command, files, args.tests, ids)
-    if (files != _inputs(root, args.path, args.tests, args.dependency)
-            or (path.exists() and digest(load_tracks(root)) != previous)):
+    entry = dict(tests=tests, dependencies=dependencies, runner=runner, test_ids=ids, inputs=files)
+    if old:
+        for key, items in scope(entry).items():
+            before, after = old[key], items
+            if key == "runner":
+                before, after = [before], [after]
+            for sign, change in (("-", set(before) - set(after)), ("+", set(after) - set(before))):
+                for item in sorted(change):
+                    emit(f"{sign} {key} {item}")
+        if not args.replace_scope and set(old["test_ids"]) - set(ids):
+            raise ValueError("removing test IDs requires --refresh --replace-scope and explicit tests")
+    command = _prepare(root, args.path, entry)
+    outcomes, errors = _run_adapter(command, root)
+    if errors or outcomes != dict.fromkeys(ids, "passed"):
+        raise ValueError("tracked tests failed, changed or did not all pass")
+    if (files != _inputs(root, args.path, tests, dependencies)
+            or (digest(load_tracks(root)) if path.exists() else None) != previous):
         raise ValueError("tracked files changed during evaluation")
-    data["targets"][args.path] = dict(tests=args.tests, dependencies=args.dependency, runner=args.runner,
-                                      test_ids=ids, inputs=files)
+    data["targets"][args.path] = entry
     write_json(path, data)
     return len(ids)
 
 
-def inspect_tracks(root):
+def inspect_tracks(root, report=None):
+    """Validate every baseline independently. Only an explicit report enables execution."""
     data = load_tracks(root)
     if not data["targets"]:
         raise ValueError("no tracked targets. Use trust track FILE --tests TEST")
+    if report is not None:
+        report["tracked"] = {}
+    errors = []
     for name, entry in data["targets"].items():
-        if not isinstance(entry, dict) or set(entry) != {"tests", "dependencies", "runner", "test_ids", "inputs"}:
-            raise ValueError("invalid tracked target")
-        ids = entry["test_ids"]
-        if (not isinstance(ids, list) or not ids or not all(isinstance(i, str) and i for i in ids)
-                or len(set(ids)) != len(ids)):
-            raise ValueError("invalid tracked test IDs")
-        files = _inputs(root, name, entry["tests"], entry["dependencies"])
-        if entry["inputs"] != files:
-            raise ValueError(f"{name}: tracked inputs changed. Review and run trust track with --refresh")
-        command = _command(root, entry["tests"], entry["runner"])
-        check_inputs(root, dict(command=command, test_ids=ids, subject_inputs=files))
-    return data
+        state = dict(decision="failed", required_tests={}, fingerprint=None)
+        if report is not None:
+            report["tracked"][name] = state
+        rule = "TrackedConfiguration"
+        try:
+            scope(entry)
+            ids = entry["test_ids"]
+            state.update(required_tests=dict.fromkeys(ids, "not_run"), fingerprint=digest(entry["inputs"]))
+            rule = "TrackedInputMissing"
+            files = _inputs(root, name, entry["tests"], entry["dependencies"])
+            rule = "TrackedInputChanged"
+            if entry["inputs"] != files:
+                changed = sorted(f for f in files if files[f] != entry["inputs"].get(f))
+                raise ValueError("tracked inputs changed. Review and run trust track with --refresh. "
+                                 + "Changed inputs: " + ", ".join(changed))
+            rule = "TrackedConfiguration"
+            command = _prepare(root, name, entry)
+            if report is not None:
+                rule = "TrackedTestFailed"
+                report["commands_run"] += 1
+                outcomes, problems = _run_adapter(command, root)
+                state["required_tests"] = {i: outcomes.get(i, "missing") for i in ids}
+                if problems or outcomes != dict.fromkeys(ids, "passed"):
+                    raise ValueError("tracked tests failed, changed or did not all pass")
+                rule = "TrackedInputChanged"
+                if _inputs(root, name, entry["tests"], entry["dependencies"]) != files:
+                    raise ValueError("tracked files changed during evaluation")
+            state["decision"] = "passed"
+        except (ValueError, OSError, TypeError, KeyError) as exc:
+            reason = str(exc) if isinstance(exc, ValueError) else "invalid tracked target or unreadable input"
+            path = TRACK if sensitive(name) or Path(name).is_absolute() or ".." in Path(name).parts else name
+            failure = Finding(f"{path}: {reason}", "TRUST." + rule, subject=path)
+            errors.append(failure)
+            if report is not None:
+                report["findings"].append(issue(root, path, None, failure, failure.rule))
+                emit(f"✗ {failure}")
+    if report is None and errors:
+        raise ValueError("\n".join(errors))
+    return not errors
 
 
 def verify_tracks(root, report):
-    data = inspect_tracks(root)
-    report["tracked"] = {}
-    for name, entry in data["targets"].items():
-        files, ids = entry["inputs"], entry["test_ids"]
-        command = _command(root, entry["tests"], entry["runner"])
-        report["commands_run"] += 1
-        tests = _run(root, command, files, entry["tests"], ids)
-        report["tracked"][name] = dict(required_tests=tests, fingerprint=digest(files))
-    if data != load_tracks(root) or any(
-            sha256_file(local_file(root, file)) != expected
-            for entry in data["targets"].values() for file, expected in entry["inputs"].items()):
-        raise ValueError("tracked files changed during evaluation")
+    before = load_tracks(root)
+    passed = inspect_tracks(root, report)
+    if before != load_tracks(root):
+        raise ValueError("tracking baseline changed during evaluation")
+    # A later test can also change a previously checked target.
+    for name, entry in before["targets"].items():
+        state = report["tracked"][name]
+        if state["decision"] != "passed":
+            continue
+        if any(sha256_file(local_file(root, path)) != expected for path, expected in entry["inputs"].items()):
+            state["decision"] = "failed"
+            failure = Finding(f"{name}: tracked files changed during evaluation", "TRUST.TrackedInputChanged",
+                              subject=name)
+            report["findings"].append(issue(root, name, None, failure, failure.rule))
+            emit(f"✗ {failure}")
+            passed = False
+    return passed

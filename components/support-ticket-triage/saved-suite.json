@@ -1,4 +1,5 @@
 {
+  "dependencies": ["tests/reference_suite.py"],
   "tests": [
     "tests/test_examples_triage.py"
   ],
@@ -13,7 +14,7 @@
     "-s",
     "tests",
     "-p",
-    "test_examples*.py",
+    "reference_suite.py",
     "-v",
     "-k",
     "test_examples.TestabilityTests.test_candidate_passes_predeclared_gate",

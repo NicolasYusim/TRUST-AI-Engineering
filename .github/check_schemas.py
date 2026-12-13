@@ -2,9 +2,14 @@
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from trustlib.schema import validate_schema
 
 
 def load(file):
@@ -33,3 +38,16 @@ for association in load(".vscode/settings.json")["json.schemas"]:
             for file in Path(".").glob(glob.lstrip("/")):
                 validator.validate(load(file))
     print("Checked", association["url"])
+
+
+for rule, cases in (
+    ({"enum": [True, 0]}, [1, False, True, 0.0]),
+    ({"const": {"x": [1]}}, [{"x": [True]}, {"x": [1.0]}]),
+    ({"type": "integer"}, [3.0, 3.1, False, -1]),
+    ({"uniqueItems": True}, [[1, True], [0, 0.0], [{"n": 2}, {"n": 2.0}]]),
+    ({"minLength": 2}, ["  ", " a", "a", "ab"]),
+):
+    external = Draft202012Validator(rule)
+    for value in cases:
+        if external.is_valid(value) != (not validate_schema(value, rule, rule)):
+            raise ValueError(f"schema interpretations disagree for {rule}")
