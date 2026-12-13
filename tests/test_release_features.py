@@ -139,6 +139,28 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("run not found", text)
         self.assertNotIn(str(self.root), report.read_text())
 
+    def test_sarif_required_run_identity_is_stable_per_profile(self):
+        test_cli.CliAdoptionTests().write_active_component(self.root)
+        report, sarif = self.root / "decision.json", self.root / "report.sarif"
+
+        def fingerprints(profiles, run_id):
+            args = ["check", "--json-out", str(report), "--sarif-out", str(sarif)]
+            for profile in profiles:
+                args.extend(["--require-run", f"agent:{profile}={run_id}"])
+            code, text = self.run_cli(*args)
+            self.assertEqual(1, code, text)
+            findings = json.loads(report.read_text())["findings"]
+            alerts = json.loads(sarif.read_text())["runs"][0]["results"]
+            self.assertEqual(list(profiles), [item["subject"] for item in findings])
+            self.assertEqual(len(profiles), len(alerts))
+            self.assertTrue(all(item["ruleId"] == "TRUST.RequiredRun" for item in alerts))
+            return {name: alert["partialFingerprints"]["trustFinding/v1"]
+                    for name, alert in zip(profiles, alerts)}
+
+        first = fingerprints(("sol", "astra"), PAIR[0])
+        self.assertNotEqual(first["sol"], first["astra"])
+        self.assertEqual(first, fingerprints(("astra", "sol"), PAIR[1]))
+
     @unittest.skipUnless(importlib.util.find_spec("pytest"), "install the pytest extra")
     def test_pytest_collection_and_phase_outcomes_on_an_external_project(self):
         path = test_cli.CliAdoptionTests().write_active_component(self.root)

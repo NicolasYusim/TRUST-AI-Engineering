@@ -6,6 +6,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -182,6 +183,67 @@ class CliAdoptionTests(unittest.TestCase):
                 manifest["evaluation"]["suite"]["test_ids"],
             )
 
+    def test_unittest_draft_runs_both_matches_and_excludes_unrelated_failures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            self.initialize(root)
+            (root / "classifier.py").write_text("def predict(): return True\n")
+            tests = root / "tests"
+            tests.mkdir()
+            source = (
+                "import unittest\nfrom classifier import predict\n"
+                "class Labels(unittest.TestCase):\n"
+                "    def test_result(self): self.assertTrue(predict())\n"
+            )
+            (tests / "test_a.py").write_text(source)
+            second = tests / "test_b.py"
+            second.write_text(source.replace("assertTrue", "assertFalse"))
+            (tests / "test_unrelated.py").write_text("raise RuntimeError('outside the component')\n")
+            code, output = self.run_cli(root, "add", "classifier.py")
+            self.assertEqual(0, code, output)
+            manifest = json.loads((root / ".trust/components/classifier/trust.yaml").read_text())
+            suite = manifest["evaluation"]["suite"]
+            expected = ["tests.test_a.Labels.test_result", "tests.test_b.Labels.test_result"]
+            self.assertEqual(expected, suite["test_ids"])
+            self.assertEqual(["tests/test_a.py", "tests/test_b.py"], manifest["implementation"]["tests"])
+            self.assertEqual("draft", manifest["lifecycle"])
+            original = subject_fingerprint(manifest, root)
+            result = subprocess.run(suite["command"], cwd=root, capture_output=True, text=True)
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn(expected[1], result.stderr)
+            outcomes, errors = framework._run_unittest(tuple(suite["command"]), root)
+            self.assertEqual(dict(zip(expected, ["passed", "failed"])), outcomes)
+            self.assertTrue(errors)
+            second.write_text(source)
+            self.assertNotEqual(original, subject_fingerprint(manifest, root))
+            outcomes, errors = framework._run_unittest(tuple(suite["command"]), root)
+            self.assertEqual([], errors)
+            self.assertEqual(dict.fromkeys(expected, "passed"), outcomes)
+
+    def test_unittest_targets_preserve_nested_modules_and_duplicate_basenames(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            self.initialize(root)
+            (root / "classifier.py").write_text("def predict(): return True\n")
+            ids = []
+            for group in ("local", "remote"):
+                folder = root / "tests" / group
+                folder.mkdir(parents=True)
+                (folder / "labels_test.py").write_text(
+                    "import unittest\nfrom classifier import predict\n"
+                    "class Label(unittest.TestCase):\n"
+                    "    def test_label(self): self.assertTrue(predict())\n"
+                )
+                ids.append(f"tests.{group}.labels_test.Label.test_label")
+                code, output = self.run_cli(root, "add", "classifier.py", "--name", group)
+                self.assertEqual(0, code, output)
+                manifest = json.loads((root / f".trust/components/{group}/trust.yaml").read_text())
+                suite = manifest["evaluation"]["suite"]
+                self.assertEqual(ids, suite["test_ids"])
+                outcomes, errors = framework._run_unittest(tuple(suite["command"]), root)
+                self.assertEqual([], errors)
+                self.assertEqual(dict.fromkeys(ids, "passed"), outcomes)
+
     def test_check_reports_a_malformed_manifest_without_crashing(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -235,7 +297,7 @@ class CliAdoptionTests(unittest.TestCase):
             "agent-platform",
             ["src/agent.py"],
             ["tests/test_agent.py"],
-            "tests/test_agent.py",
+            ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_agent.py", "-v"],
             suite_hash,
             test_ids,
         )

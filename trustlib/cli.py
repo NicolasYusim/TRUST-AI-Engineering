@@ -16,7 +16,7 @@ from typing import Any
 
 from . import __version__
 from .evidence import subject_paths
-from .reporting import issue, as_sarif, check_output_target, portable_report
+from .reporting import Finding, as_sarif, check_output_target, issue, portable_report
 from .runs import RUN_ID, generate, verify_run, write_json
 from .framework import (
     ALL_CONTROL_PATHS,
@@ -206,8 +206,8 @@ def _matching_tests(root: Path, component: str, sources: list[Path]) -> list[Pat
     return matches
 
 
-def _test_ids(path: Path, tests_root: Path, component: str) -> list[str]:
-    module = ".".join(path.relative_to(tests_root).with_suffix("").parts)
+def _test_ids(path: Path, import_root: Path, component: str) -> list[str]:
+    module = ".".join(path.relative_to(import_root).with_suffix("").parts)
     try:
         tree = ast.parse(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, SyntaxError):
@@ -220,6 +220,22 @@ def _test_ids(path: Path, tests_root: Path, component: str) -> list[str]:
             if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)) and method.name.startswith("test"):
                 found.append(f"{module}.{cls.name}.{method.name}")
     return found or [f"{module}.ContractTests.test_{component.replace('-', '_')}_contract"]
+
+
+def _unittest_suite(root: Path, targets: list[str], component: str) -> tuple[list[str], list[str]]:
+    """Keep the module prefix in required IDs aligned with unittest's import root."""
+    command = ["python3", "-m", "unittest"]
+    first = Path(targets[0])
+    if len(targets) == 1 and first.parent == Path("tests"):
+        # Preserve the discovery root and IDs of existing single-file drafts.
+        command.extend(["discover", "-s", "tests", "-p", first.name, "-v"])
+        import_root = root / "tests"
+    else:
+        # Explicit paths also handle *_test.py and duplicate basenames in subdirectories.
+        command.extend(["-v", *targets])
+        import_root = root
+    ids = [test_id for target in targets for test_id in _test_ids(root / target, import_root, component)]
+    return command, ids
 
 
 def _unsupported() -> dict[str, Any]:
@@ -243,7 +259,7 @@ def _draft_manifest(
     owner: str,
     code_paths: list[str],
     test_paths: list[str],
-    test_path: str,
+    command: list[str],
     suite_hash: str,
     test_ids: list[str],
 ) -> dict[str, Any]:
@@ -394,19 +410,9 @@ def _draft_manifest(
         },
         "evaluation": {
             "suite": {
-                "path": test_path,
+                "path": test_paths[0],
                 "sha256": suite_hash,
-                "command": [
-                    "python3",
-                    "-m",
-                    "unittest",
-                    "discover",
-                    "-s",
-                    "tests",
-                    "-p",
-                    Path(test_path).name,
-                    "-v",
-                ],
+                "command": command,
                 "test_ids": test_ids,
                 "population": (
                     "Generated draft; define the evaluated population and exclusions."
@@ -482,32 +488,17 @@ def _add_component(
 
     tests = _matching_tests(root, component, sources)
     expected_test = root / "tests" / f"test_{component.replace('-', '_')}.py"
-    suite_path = tests[0] if tests else expected_test
-    suite_hash = sha256_file(suite_path) if suite_path.is_file() else "0" * 64
-    manifest = _draft_manifest(
-        component,
-        owner,
-        [_repository_path(path, root) for path in sources],
-        (
-            [_repository_path(path, root) for path in tests]
-            if tests
-            else [_repository_path(expected_test, root)]
-        ),
-        _repository_path(suite_path, root),
-        suite_hash,
-        _test_ids(suite_path, root / "tests", component),
-    )
-    if dependencies:
-        files = []
-        for name in dependencies:
-            if (not re.fullmatch(r"[A-Za-z0-9._/-]+", name) or Path(name).is_absolute()
-                    or ".." in Path(name).parts or repository_file(root, name)[1]):
-                print("Each --dependency must name an existing project-relative file.")
-                return 2
-            files.append(Path(name).as_posix())
-        manifest["implementation"]["dependencies"] = sorted(set(files))
+    paths = tests or [expected_test]
+    targets = [_repository_path(path, root) for path in paths]
+    suite_hash = sha256_file(paths[0]) if paths[0].is_file() else "0" * 64
+    files = set()
+    for name in dependencies:
+        if (not re.fullmatch(r"[A-Za-z0-9._/-]+", name) or Path(name).is_absolute()
+                or ".." in Path(name).parts or repository_file(root, name)[1]):
+            print("Each --dependency must name an existing project-relative file.")
+            return 2
+        files.add(Path(name).as_posix())
     if runner == "pytest":
-        targets = manifest["implementation"]["tests"]
         command = ["python3", "-m", "pytest", *targets]
         if tests:
             ids, problems = _run_adapter(tuple([*command, "--collect-only", "-q"]), root, collect=True)
@@ -516,7 +507,14 @@ def _add_component(
                 return 1
         else:
             ids = [f"{targets[0]}::test_{component.replace('-', '_')}_contract"]
-        manifest["evaluation"]["suite"].update(command=command, test_ids=ids)
+    else:
+        command, ids = _unittest_suite(root, targets, component)
+    manifest = _draft_manifest(
+        component, owner, [_repository_path(path, root) for path in sources],
+        targets, command, suite_hash, ids,
+    )
+    if files:
+        manifest["implementation"]["dependencies"] = sorted(files)
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
         json.dumps(manifest, indent=2) + "\n",
@@ -771,8 +769,8 @@ def _check_runs(root, requirements, report):
             if record["status"] != "passed":
                 raise ValueError("evaluation failed")
         except (ValueError, OSError, KeyError, TypeError) as exc:
-            message = f"{label}: {exc}"
-            report["findings"].append(issue(root, path, component, message, "TRUST.RequiredRun"))
+            message = Finding(f"{label}: {exc}", "TRUST.RequiredRun", subject=profile)
+            report["findings"].append(issue(root, path, component, message, message.rule))
             print(f"✗ {message}")
         else:
             result["decision"] = "passed"
