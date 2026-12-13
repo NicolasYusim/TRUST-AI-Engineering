@@ -1,0 +1,51 @@
+# Check a pull request with GitHub Actions
+
+Save this workflow in `.github/workflows/trust.yml`. Use a Linux runner and Python 3.10 or later. Install your project's dependencies, including pytest if needed, before the check. The action runs the CLI from the selected T.R.U.S.T. revision, so it needs no package download.
+
+```yaml
+name: Check AI evidence
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      # Install your project and test dependencies here.
+      - uses: NicolasYusim/TRUST-AI-Engineering@v0.2.1
+        id: trust
+        with:
+          sarif: 'true'
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.trust.outputs.json-path != '' }}
+        with:
+          name: trust-decision
+          path: |
+            ${{ steps.trust.outputs.json-path }}
+            ${{ steps.trust.outputs.sarif-path }}
+```
+
+The action runs `trust check` at the checkout root. It returns the CLI exit status and adds counts to the job summary. JSON is always requested. Setting `sarif` to `'true'` also produces a SARIF file. The last step above saves both files, including failed decisions. Remove that step to keep reports on the runner. Uploading alerts to Code Scanning is a separate step with its own permissions. See the [reference workflow](../.github/workflows/ci.yml).
+
+## Require specific evaluation records
+
+The optional `require-run` input accepts one `component:profile=run-id` per line. This example uses the two reviewed records in the T.R.U.S.T. checkout. Substitute your own component, profiles and records in another repository.
+
+```yaml
+with:
+  require-run: |
+    support-ticket-triage:sol=0d989a7b-da5b-45bb-afde-03b55627365a
+    support-ticket-triage:astra=9a53c912-6583-4880-b6bb-a5ad3ba0d9fc
+```
+
+Supply each [record](evaluation-runs.md#require-a-specific-run-in-ci) in the checkout before this step. Every requested run must match its profile and pass. The action never generates a new evaluation.
+
+## Review the trust boundary
+
+The checked-out project controls its test code. Run fork pull requests with read-only permissions and without secrets on disposable runners. Avoid privileged pull request workflows that execute the contributor's code. Protect your required checks and reviewed records separately. For immutable action selection, pin the full commit SHA of the reviewed release. Review report contents before sharing them, especially parameterized test IDs and data supplied by manifests.

@@ -1,0 +1,59 @@
+name: T.R.U.S.T. evidence check
+description: Check component manifests, required tests and evaluation fingerprints using the bundled CLI.
+author: T.R.U.S.T. contributors
+inputs:
+  sarif:
+    description: Generate a SARIF file alongside the JSON decision.
+    required: false
+    default: 'false'
+  require-run:
+    description: One component:profile=run-id requirement per line.
+    required: false
+    default: ''
+outputs:
+  json-path:
+    description: Absolute runner path of the JSON decision.
+    value: ${{ steps.check.outputs.json-path }}
+  sarif-path:
+    description: Absolute runner path of the SARIF file when requested.
+    value: ${{ steps.check.outputs.sarif-path }}
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      env:
+        TRUST_SARIF: ${{ inputs.sarif }}
+        TRUST_REQUIRE_RUN: ${{ inputs.require-run }}
+      run: |
+        set -euo pipefail
+        output="$(mktemp -d "$RUNNER_TEMP/trust.XXXXXXXX")"
+        args=(check --json-out "$output/trust-report.json")
+        echo "json-path=$output/trust-report.json" >> "$GITHUB_OUTPUT"
+        case "$TRUST_SARIF" in
+          true)
+            args+=(--sarif-out "$output/trust.sarif")
+            echo "sarif-path=$output/trust.sarif" >> "$GITHUB_OUTPUT"
+            ;;
+          false) ;;
+          *) echo "sarif must be true or false" >&2; exit 2 ;;
+        esac
+        while IFS= read -r requirement; do
+          if [[ -n "$requirement" ]]; then
+            args+=(--require-run "$requirement")
+          fi
+        done <<< "$TRUST_REQUIRE_RUN"
+        status=0
+        python3 -B "$GITHUB_ACTION_PATH/trust" "${args[@]}" || status=$?
+        if [[ -f "$output/trust-report.json" ]]; then
+          python3 -I - "$output/trust-report.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+        import json, sys
+        with open(sys.argv[1], encoding="utf-8") as report:
+            data = json.load(report)
+        print("### T.R.U.S.T.", data["decision"])
+        print()
+        print(f"Components {len(data['components'])} · Commands {data['commands_run']} · "
+              f"Required runs {len(data['required_runs'])} · Findings {len(data['findings'])}")
+        PY
+        fi
+        exit "$status"

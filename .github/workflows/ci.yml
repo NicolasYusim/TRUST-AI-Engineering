@@ -22,23 +22,35 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install "pytest>=7"
-      - run: ./trust check --json-out "$RUNNER_TEMP/trust-report.json" --sarif-out "$RUNNER_TEMP/trust.sarif"
+      - name: Check saved evidence and both published evaluation profiles
+        id: trust
+        uses: ./
+        with:
+          sarif: 'true'
+          require-run: |
+            support-ticket-triage:sol=0d989a7b-da5b-45bb-afde-03b55627365a
+            support-ticket-triage:astra=9a53c912-6583-4880-b6bb-a5ad3ba0d9fc
       - name: Save the decision and findings
         if: ${{ !cancelled() && matrix.python == '3.13' }}
         uses: actions/upload-artifact@v4
         with:
           name: trust-decision
           path: |
-            ${{ runner.temp }}/trust-report.json
-            ${{ runner.temp }}/trust.sarif
+            ${{ steps.trust.outputs.json-path }}
+            ${{ steps.trust.outputs.sarif-path }}
       - run: python3 -m unittest discover -s tests -v
-      - name: Build release wheel
-        run: python -m pip wheel --no-deps --wheel-dir dist .
+      - name: Build wheel from the source archive and check both distributions
+        run: |
+          python -m pip install build twine
+          python -m build
+          python -m twine check --strict dist/*
+          python .github/check_dist.py "$(python -c 'import trustlib; print(trustlib.__version__)')"
       - name: Replay external micrograd example with the installed wheel
         run: |
           python -m venv "$RUNNER_TEMP/trust-wheel"
           source "$RUNNER_TEMP/trust-wheel/bin/activate"
           python -I -m pip install --no-index --no-deps dist/*.whl
+          trust demo
           python case-studies/external/micrograd/replay.py
 
   code-scanning:
