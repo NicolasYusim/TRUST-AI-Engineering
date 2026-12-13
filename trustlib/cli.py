@@ -789,6 +789,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=argparse.SUPPRESS,
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
+    subparsers.add_parser("demo", help="replay a model change in a temporary offline project")
     subparsers.add_parser("init", help="initialize T.R.U.S.T. in this repository")
     add_parser = subparsers.add_parser(
         "add",
@@ -847,6 +848,9 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     root = args.root.resolve()
 
+    if args.command == "demo":
+        from .demo import demonstrate
+        return demonstrate()
     if args.command == "init":
         return _init_project(root)
     if args.command == "add":

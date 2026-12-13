@@ -1,0 +1,18 @@
+# T.R.U.S.T.
+
+**Your tests passed. Was this the model you evaluated?**
+
+T.R.U.S.T. checks that saved AI evaluation results still match the files declared in a component manifest. It runs the required unittest or pytest cases, checks their individual outcomes and returns a CI exit status.
+
+Install with Python 3.10 or later and try the offline demo.
+
+```sh
+pipx install trust-ai
+trust demo
+```
+
+The demo doubles the weights of a two-feature classifier in a temporary project. All four predictions stay correct and both tests pass. The check identifies the changed model file. A new evaluation restores a passing result. The demo requires no API keys.
+
+In your project, run `trust init`, then `trust add path/to/component.py`. Review the draft and its evidence requirements with `trust check`. A draft blocks CI until an owner resolves the outstanding controls. Test commands run in your project environment.
+
+[Getting started](https://github.com/NicolasYusim/TRUST-AI-Engineering#use-in-your-own-repository) · [GitHub Action](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/main/docs/github-action.md) · [Evaluation profiles](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/main/docs/evaluation-runs.md) · [Source](https://github.com/NicolasYusim/TRUST-AI-Engineering)

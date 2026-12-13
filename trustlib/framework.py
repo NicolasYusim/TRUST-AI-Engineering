@@ -4,6 +4,7 @@ import datetime as dt
 import json
 import math
 import operator
+import os
 import re
 import subprocess
 import tempfile
@@ -1202,6 +1203,10 @@ def _run_unittest(command: tuple[str, ...], root: Path) -> tuple[dict, list[str]
 
 
 def _run_adapter(command: tuple[str, ...], root: Path, *, collect: bool = False, env=None):
+    if env is None and "TRUST_EVAL_RESULT" in os.environ:
+        # Only a fresh evaluation supplies its own isolated observation file.
+        env = os.environ.copy()
+        del env["TRUST_EVAL_RESULT"]
     backend = command[2]
     runner = Path(__file__).with_name(f"{backend}_runner.py")
     options = ["collect" if collect else "run"] if backend == "pytest" else []

@@ -4,6 +4,7 @@ import contextlib
 import copy
 import io
 import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -25,6 +26,24 @@ class CliAdoptionTests(unittest.TestCase):
     def initialize(self, root: Path) -> None:
         result, output = self.run_cli(root, "init")
         self.assertEqual(0, result, output)
+
+    def test_demo_uses_real_gates_and_leaves_the_project_untouched(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "model.json").write_text("keep this file")
+            with mock.patch.dict(os.environ, {"TRUST_EVAL_RESULT": "unrelated.json"}):
+                code, output = self.run_cli(root, "demo")
+            self.assertEqual(0, code, output)
+            self.assertEqual(3, output.count("Accuracy 4/4   Unit tests 2/2"))
+            self.assertEqual(["PASS", "FAIL", "PASS"],
+                             [line.split()[-1] for line in output.splitlines() if "Evidence" in line])
+            self.assertIn("Changed inputs: model.json", output)
+            self.assertEqual(["model.json"], [p.name for p in root.iterdir()])
+            self.assertEqual("keep this file", (root / "model.json").read_text())
+            with mock.patch("trustlib.demo._run_adapter", return_value=({}, ["runner failed"])):
+                code, output = self.run_cli(root, "demo")
+            self.assertEqual(1, code)
+            self.assertIn("Demo failed", output)
 
     def test_init_creates_self_contained_project_specs(self):
         with tempfile.TemporaryDirectory() as directory:

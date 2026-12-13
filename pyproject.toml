@@ -1,21 +1,23 @@
 [build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
+requires = ["setuptools>=77.0.3"]
+build-backend = "_build_backend"
+backend-path = ["."]
 
 [project]
 name = "trust-ai"
 dynamic = ["version"]
 description = "Check that AI evaluations match the code, models and tests in your repository."
-readme = "README.md"
+readme = "docs/pypi.md"
+keywords = ["ai", "evaluation", "ci", "testing", "llmops"]
 requires-python = ">=3.10"
-license = {file = "LICENSE"}
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
   {name = "T.R.U.S.T. contributors"}
 ]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",
-  "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
   "Topic :: Software Development :: Quality Assurance"
@@ -44,6 +46,22 @@ version = {attr = "trustlib.__version__"}
   "schema/exception.schema.json"
 ]
 "share/trust-ai/policies" = ["policies/risk-tiers.yaml"]
+"share/trust-ai/case-studies/external/micrograd" = [
+  "case-studies/external/micrograd/trust.yaml"
+]
+"share/trust-ai/case-studies/external/micrograd/overlay" = [
+  "case-studies/external/micrograd/overlay/evaluation.py",
+  "case-studies/external/micrograd/overlay/model.json"
+]
+"share/trust-ai/case-studies/external/micrograd/overlay/tests" = [
+  "case-studies/external/micrograd/overlay/tests/test_classifier.py"
+]
+"share/trust-ai/case-studies/external/micrograd/overlay/docs/runbooks" = [
+  "case-studies/external/micrograd/overlay/docs/runbooks/classifier.md"
+]
+"share/trust-ai/case-studies/external/micrograd/overlay/docs/threat-models" = [
+  "case-studies/external/micrograd/overlay/docs/threat-models/classifier.md"
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
