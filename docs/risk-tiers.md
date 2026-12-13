@@ -3,8 +3,19 @@
 Controls are selected by consequence and authority. Product stage may influence
 implementation capacity, but it does not waive a required control.
 
-The normative machine-readable policy is
-[`../policies/risk-tiers.yaml`](../policies/risk-tiers.yaml).
+The [original 2.0 policy](../policies/risk-tiers.yaml) is a hashed input to the
+published reference evaluations. The [policy loader](../trustlib/policy.py)
+recognizes its exact SHA-256 and resolves it to policy 2.1 in memory. In 2.1
+the consequence tier determines independent approval. It is required for
+every critical component, including advisory, read-only and reversible
+components. For other tiers this field is inapplicable. Irreversible actions
+still require the critical tier. Other rules for confirmation, idempotency and
+compensation continue to depend on authority.
+
+`trust init` writes the resolved policy to `.trust/policies/risk-tiers.yaml`.
+Custom policies must resolve conflicts explicitly. The verifier checks every
+allowed tier and mode combination before running tests. See the
+[upgrade guide](migration-0.2.md) for the effect on saved results.
 
 ## Consequence tiers
 

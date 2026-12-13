@@ -10,14 +10,15 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .cli import _init_project, _installed_specs_root
+from .cli import _init_project
+from .policy import installed_specs_root
 from .framework import ROOT, _run_adapter, verify_components
 from .runs import write_json
 
 
 def _prepare(root):
     # Reuse the external example's reviewed controls, measurements and two tests.
-    fixture = _installed_specs_root() / "case-studies/external/micrograd"
+    fixture = installed_specs_root() / "case-studies/external/micrograd"
     with contextlib.redirect_stdout(io.StringIO()):
         if _init_project(root):
             raise ValueError("could not initialize the example")

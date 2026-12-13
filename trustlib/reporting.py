@@ -3,10 +3,21 @@
 import hashlib
 import json
 import re
+import sys
+from contextvars import ContextVar
 from pathlib import Path
 from urllib.parse import quote
 
 from . import __version__
+
+
+VERBOSE = ContextVar("trust_verbose", default=False)
+
+
+def runner_detail(text):
+    """Show captured subprocess output locally only when explicitly requested."""
+    if VERBOSE.get() and text:
+        print(text.rstrip(), file=sys.stderr)
 
 
 class Finding(str):
@@ -76,8 +87,11 @@ def issue(root, path, component, message, default_rule):
             line = field_line((root / path).read_text(encoding="utf-8"), field)
         except (OSError, UnicodeError):
             pass
+    subject = getattr(message, "subject", None)
+    if getattr(message, "rule", None) == "TRUST.Schema" and subject:
+        field = f"{field or '$'}.{subject}"
     return {"rule_id": getattr(message, "rule", default_rule), "message": text,
-            "component": component, "path": path, "field": field, "subject": getattr(message, "subject", None), "line": line,
+            "component": component, "path": path, "field": field, "subject": subject, "line": line,
             "expected": getattr(message, "expected", None), "actual": getattr(message, "actual", None)}
 
 
@@ -120,7 +134,7 @@ def as_sarif(report):
             json.dumps(identity, sort_keys=True).encode()).hexdigest()}
         results.append(result)
     return {"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-            "runs": [{"tool": {"driver": {"name": "T.R.U.S.T.", "semanticVersion": __version__,
+            "runs": [{"automationDetails": {"guid": report["check_id"]}, "tool": {"driver": {"name": "T.R.U.S.T.", "semanticVersion": __version__,
                                           "rules": [{"id": rule} for rule in sorted(rules)]}},
                       "results": results}]}
 

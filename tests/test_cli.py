@@ -303,6 +303,7 @@ class CliAdoptionTests(unittest.TestCase):
             test_ids,
         )
         manifest["lifecycle"] = "active"
+        manifest["risk"]["reviewed_by"] = "review-team"
         code_evidence = ["src/agent.py", "tests/test_agent.py"]
         result_evidence = ["case-studies/results/agent.json"]
         manifest["traceability"]["prompt_versioning"] = {

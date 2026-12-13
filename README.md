@@ -35,6 +35,13 @@ trust demo
 
 The offline demo uses a small linear classifier and the same four cases and two tests as the micrograd experiment. It creates a temporary project, changes the weights, checks the old evidence and evaluates again. The middle failure is expected. The demo exits successfully only when the whole sequence works. No API keys are needed.
 
+To install this GitHub release directly, use the tagged source.
+
+```sh
+pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.4'
+trust --version
+```
+
 ### Write your own evaluation scripts
 
 `pipx` and `uvx` isolate the CLI. If your code imports `trustlib`, install the package in the Python environment that runs that code. With your project virtual environment activated, run
@@ -46,7 +53,7 @@ python -c "from trustlib.evidence import subject_fingerprint"
 
 This installation also provides `trust`. See [interpreter selection](docs/evaluation-runs.md#choose-the-python-environment) for pytest and custom producers.
 
-Upgrading from an earlier version? Review [existing unittest manifests](docs/migration-0.2.md#review-existing-unittest-manifests). From a checkout, run `./trust demo` directly. The full [micrograd replay](case-studies/external/micrograd/README.md) uses a pinned upstream checkout.
+Upgrading from an earlier version? Review the [policy and report changes](docs/migration-0.2.md) before running `trust init` again. From a checkout, run `./trust demo` directly. The full [micrograd replay](case-studies/external/micrograd/README.md) uses a pinned upstream checkout.
 
 ## Use in your own repository
 
@@ -57,6 +64,8 @@ trust init
 trust add classifier.py --owner model-team --dependency model.json
 trust check
 ```
+
+For inherited unittest methods or a custom `load_tests` hook, include `--collect-unittest` on the initial `trust add` command. This imports the project's test code. The default inspects source files without importing them.
 
 A draft blocks CI. The first check points to the manifest and the first control to review. Use `trust check --details` for the full list.
 
@@ -71,7 +80,7 @@ See a [completed manifest](case-studies/external/micrograd/trust.yaml) and the [
 Add the [GitHub Action](docs/github-action.md) after checkout, Python setup and project dependency installation.
 
 ```yaml
-- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.3
+- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.4
   with:
     sarif: 'true'
 ```
@@ -86,9 +95,9 @@ Changing the profile's prompt invalidates this record even if the component's or
 
 ## What the gate checks
 
-`trust lint` checks the shape of each declaration and applies the risk policy. A component’s consequence tier matters, as does its authority. A classifier that suggests a support queue can leave the decision to a person. A router that writes to a ticket needs evidence that approval covers the proposed action and that retrying it will preserve the intended result. [Risk policy](policies/risk-tiers.yaml) · [Ticket router manifest](components/support-ticket-router/trust.yaml)
+`trust lint` checks the shape of each declaration and applies the risk policy. A component’s consequence tier matters, as does its authority. A classifier that suggests a support queue can leave the decision to a person. A router that writes to a ticket needs evidence that approval covers the proposed action and that retrying it will preserve the intended result. [Risk policy and migration](docs/risk-tiers.md) · [Ticket router manifest](components/support-ticket-router/trust.yaml)
 
-`trust verify` follows the evidence. For a blocking metric, it compares the evaluation file’s SHA-256 digest with the recorded digest, resolves the result key and applies the declared threshold. It also checks which tests the result file credits for that metric. The selected unittest or pytest runner records the outcome of each fully qualified test ID. Every required test must pass. The verifier compares the component fingerprint with the saved result and checks for changes to the evidence after the final suite finishes. [Verification code](trustlib/framework.py)
+`trust verify` follows the evidence. For a blocking metric, it compares the evaluation file’s SHA-256 digest with the recorded digest, resolves the result key and applies the declared threshold. It also checks which tests the result file credits for that metric. The selected unittest or pytest runner records the outcome of each fully qualified test ID. Every required test must pass. The verifier compares the component fingerprint with the saved result and checks the evidence, manifests, project settings, exceptions and component inventory again after the final suite finishes. [Verification code](trustlib/framework.py)
 
 `trust coverage` runs verification before producing a report. The committed snapshot covers eight components with executable evaluation gates and no open control exceptions. In the framework checkout, `./trust check` also catches a snapshot that has fallen behind the verified state. [Coverage report](reports/coverage.md)
 
@@ -98,7 +107,7 @@ Use `trust check --json-out report.json --sarif-out results.sarif` for a machine
 
 ### When a control has an exception
 
-An `enforced` control needs evidence the verifier can resolve. A team marking a control `not_applicable` must explain why, and the policy must allow it. A temporary `exception` needs a record tied to the component and control, with an independent approver and an expiry date.
+An `enforced` control needs evidence the verifier can resolve. A team marking a control `not_applicable` must explain why, and the policy must allow it. Each temporary `exception` needs its own record tied to a single component and control, with an independent approver and an expiry date.
 
 The router’s exception test shows the distinction in practice. It exercises a record that expired yesterday and names the same person as owner and approver. The verifier reports both problems. A second record with independent approval and valid dates passes that check. [Exception test](tests/test_framework.py#L277-L336) · [Exception rules](docs/decisions-and-exceptions.md)
 

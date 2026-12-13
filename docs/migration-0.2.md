@@ -1,12 +1,32 @@
-# Upgrade an existing project to 0.2.3
+# Upgrade an existing project to 0.2.4
 
-The PyPI distribution is `trust-ai-engineering`. The executable is still `trust`. Versions 0.2.0 through 0.2.3 share manifest format 2.1 and result format 1.1. If you installed 0.2.2 from PyPI, run `pipx upgrade trust-ai-engineering` or use `python -m pip install --upgrade trust-ai-engineering` in your project environment.
+Install the tagged release in your project environment if you import `trustlib`.
+
+```sh
+python -m pip install --upgrade 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.4'
+trust --version
+```
+
+The PyPI distribution is `trust-ai-engineering`. The executable is `trust`.
+Versions 0.2.0 through 0.2.4 share manifest format 2.1 and result format 1.1.
+
+## Review the policy and run records
+
+1. Run `trust check` on a clean checkout before migrating. The verifier resolves the exact bundled 2.0 policy in memory. This preserves the original bytes, including those used for the archived Sol and Astra comparisons.
+2. Run `trust init` to write policy 2.1 and add `/runs/` to `.trust/.gitignore`. Review the diff. Existing tracked files remain tracked. The new rule covers raw records created inside `.trust/runs/`.
+3. A customized policy requires manual review. In the standard policy, remove `authority.independent_approval` from the mode-specific `required_statuses` sections. Add it as `not_applicable` under `required_statuses` for low, medium and high tiers. Keep it required for the critical tier. Preserve any stricter local requirements. Compare with a newly initialized project and resolve conflicts before adopting version 2.1.
+4. Regenerate any evidence that fingerprints the changed policy. Every generation profile includes the policy file, so generate new runs and update required IDs after reviewing them. Keep historical records intact. Check API costs before running live profiles.
+5. Assign the component owner, resilience owner and risk reviewer. Give each exception a unique control. Use distinct populations and result keys for slices. Duplicate object keys and future evaluation dates now fail. The CLI checks the actual value against the threshold, including exact equality for `==`.
+
+## Update report consumers
+
+Decision JSON 1.1 keys `metrics` by manifest metric ID. Read `result_key` from each metric. Use `actual` for the value read from evidence and `observed` for the manifest declaration. Reports include slices, exception IDs and the effective policy version. Match `check_id` to the SARIF run's `automationDetails.guid` and gate on the current command's exit code. See [evaluation runs](evaluation-runs.md).
 
 If `pipx list` shows a previous T.R.U.S.T. installation from this repository under `trust-ai`, replace that installation so only one package provides the `trust` command.
 
 ```sh
 pipx uninstall trust-ai
-pipx install trust-ai-engineering
+pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.4'
 trust --version
 trust demo
 ```
@@ -30,7 +50,7 @@ The suite path and SHA-256 identify the primary file. The component fingerprint 
 
 ## Migrating from 0.1.0
 
-1. Install the 0.2.3 wheel in the environment running the CLI. From the external project root, run `trust init`. It upgrades the byte-identical 0.1.0 component schema. If the project customized its local specs, reconcile the reported files with the new wheel's `share/trust-ai-engineering/` directory and preserve local policy decisions.
+1. Install the 0.2.4 wheel in the environment running the CLI. From the external project root, run `trust init`. It upgrades the byte-identical 0.1.0 component schema. If the project customized its local specs, reconcile the reported files with the new wheel's `share/trust-ai-engineering/` directory and preserve local policy decisions.
 2. Set the component manifest's `schema_version` to `2.1`. Run its declared unittest command with `-v` and use full IDs such as `test_classifier.ClassifierTests.test_classification` throughout the suite, blocking metrics, slices and result mappings. Use the module names from the same discovery root as CI.
 3. Review the files listed in `implementation.code` and `implementation.tests`. Add any other inputs to `implementation.dependencies`, including data, helpers, model configuration, prompts, tool schemas or policy files used for this claim. The suite path is included automatically. Store provider IDs and inference settings in versioned configuration files. The fingerprint covers the declared file contents.
 4. For each operational setting with a measured basis, keep the policy choice in `value`. Record its observed value, method and result key, and include the corresponding observation in the measurement artifact. See [evidence labels](evidence-labels.md).

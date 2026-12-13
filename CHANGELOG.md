@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [0.2.4] - 2026-12-13
+
+- Reject shared exception IDs, placeholder owners and reviewers, duplicate JSON keys, future evaluations and repeated slice populations or result keys. Compare each measured result directly with its threshold.
+- Resolve independent approval by consequence tier and validate policy combinations before execution. See the [policy migration guide](docs/migration-0.2.md) before updating an existing workspace.
+- Recheck the component inventory, manifests, schemas, policy, configuration, exceptions and their evidence after the final suite.
+- Validate completed runs against a versioned schema and check their timestamps. Existing compatible 1.0 records remain readable.
+- Emit failed reports for configuration errors. JSON 1.1 keeps distinct metric IDs, actual results, slices, exceptions and policy versions. SARIF identifies individual missing fields and carries the same check ID as JSON.
+- Add `trust add --collect-unittest` for inherited tests and custom loaders. `trust init` ignores raw runs. Subprocess diagnostics require an explicit `--verbose`.
+
 ## [0.2.3] - 2026-12-13
 
 - Include all matching unittest files and their detected method IDs in new component drafts. [Review existing manifests](docs/migration-0.2.md#review-existing-unittest-manifests) if an earlier draft selected just the first file.

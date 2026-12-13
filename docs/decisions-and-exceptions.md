@@ -29,6 +29,6 @@ control and top-level manifest list, and provide:
 - removal or review plan.
 
 Exceptions do not change the canonical framework and may not be open-ended.
-The owner and approver must be independent. `trust lint` validates the record
+An exception ID applies to exactly one control. The owner and approver must be independent. The verifier normalizes case, whitespace and Unicode before comparing their identifiers. The host organization verifies identities and approval authority. `trust lint` validates the record
 and linkage; `trust verify` checks evidence, expiry, and the maximum lifetime for
 the component's consequence tier.

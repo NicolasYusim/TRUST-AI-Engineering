@@ -6,9 +6,15 @@ Run the repository check once and request both machine formats.
 trust check --json-out trust-report.json --sarif-out trust.sarif
 ```
 
-JSON format 1.0 records the repository decision, each component's manifest, fingerprint, evidence path, declared metrics and the outcomes of its required tests. Each finding includes a rule ID and message. Findings with a known field or comparison also carry a field path, source location and expected and actual values. SARIF 2.1.0 renders findings from that same decision. Use the exit status to block a change. The reference workflow saves both reports and uploads SARIF to GitHub Code Scanning on pushes and same-repository pull requests. [Workflow](../.github/workflows/ci.yml)
+JSON format 1.1 records the repository decision, each component's manifest, fingerprint, evidence path, declared metrics and the outcomes of its required tests. Each finding includes a rule ID and message. Findings with a known field or comparison also carry a field path, source location and expected and actual values. SARIF 2.1.0 renders findings from that same decision. Use the exit status to block a change. The reference workflow saves both reports and uploads SARIF to GitHub Code Scanning on pushes and same-repository pull requests. [Workflow](../.github/workflows/ci.yml)
 
 Reports use `.` as the JSON root and relative artifact URIs in SARIF. Runner failures omit raw subprocess output. Review parameterized test names, labels and manifest content before publishing. Keep private raw run records separate from reports.
+
+Each invocation assigns a `check_id`. The SARIF run carries the same value in `automationDetails.guid`. A configuration error writes a failed decision to valid, writable output paths. Reject any report from an earlier invocation if a command fails to write its outputs. Treat an invalid destination or a missing report as a failed check.
+
+The component report keys `metrics` by manifest ID, including when two metrics share a result key. It lists `slices`, exception IDs and `policy_version`. A metric includes its result key, comparison, threshold, declared `observed` value, evidence `actual` value, required IDs and decision. A value unavailable before verification is null. A metric decision describes that measurement and its tests. Use the top-level decision for the full check.
+
+By default the CLI omits raw producer and runner diagnostics. On a trusted workstation add `--verbose` to `add`, `check`, `verify`, `coverage`, `eval run` or `runtime demo` to inspect subprocess errors. Keep verbose logs private. Producers still control their structured output. Inspect predictions, configurations, protocols and test IDs before sharing any records. `trust init` adds `/runs/` to `.trust/.gitignore`. Git ignore rules have no effect on previously tracked files or on an archive of the entire directory.
 
 ## Choose the Python environment
 
@@ -51,6 +57,14 @@ Each requirement is checked independently. A missing, incomplete, failed, corrup
 
 Store the run ID in CI configuration outside the manifest, whose digest is itself part of the run. On a clean runner, restore a trusted record to `.trust/runs/ID/run.json` or check in a reviewed record at `case-studies/runs/ID.json`. The local path takes precedence. Every requested record appears under `required_runs` in JSON. A failure also produces a `TRUST.RequiredRun` finding. Its JSON `subject` and SARIF fingerprint distinguish the requested profile. A different run ID for the same profile keeps the same fingerprint for the same finding. Verification reads existing records offline and never launches the producer.
 
+## Collect unittest IDs
+
+```sh
+trust add src/router.py --collect-unittest
+```
+
+The default unittest draft uses static method names. Opt in to collection if tests use inheritance or `load_tests`. Collection uses the project interpreter and the same unittest loader and paths as the suite. It imports modules and invokes collection hooks, so only enable it in a trusted checkout. It does not run test methods. Collection failures and duplicate IDs block draft creation.
+
 ## pytest
 
 Install pytest in the project interpreter used by the suite. The optional package extra is `trust-ai-engineering[pytest]`. From an initialized project, collect a pytest draft with:
@@ -72,6 +86,6 @@ A component opts in with `evaluation.generation.default` and named `profiles`. E
 
 The producer reads one JSON request from stdin, including the repository root, run ID, profile, protocol and suite path. It returns a JSON object with finite observations in `values`, keyed by result key. It can include per-case predictions and per-batch accounting. The fresh observations are made available to the declared test command through `TRUST_EVAL_RESULT`. Tests for the Codex protocol independently score every returned case. A protocol can declare a separate suite, required tests and thresholds for a different population. The stored spec identifies exactly which evaluation passed.
 
-A completed run with a missed threshold or failed tests has status `failed`. An interrupted producer, missing required observation or unusable runner report leaves an `incomplete` run. Both produce nonzero exit status. The verifier reads complete records offline, validates the digest, recomputes the decision and checks that the contract and inputs still agree. Trusted operators own the producers, reviewed checkout and run storage. A digest detects changes relative to the stored record. Authentication of externally supplied records requires an independently trusted source.
+A completed run with a missed threshold or failed tests has status `failed`. An interrupted producer, missing required observation or unusable runner report leaves an `incomplete` run. Both produce nonzero exit status. The verifier checks the [completed-run schema](../schema/run.schema.json), timezone-aware start and finish times, and chronological order. It reads complete records offline, validates the digest, recomputes the decision and checks that the contract and inputs still agree. Trusted operators own the producers, reviewed checkout and run storage. A digest detects changes relative to the stored record. Authentication of externally supplied records requires an independently trusted source.
 
 To preserve a reviewed run alongside a case study, copy its `.trust/runs/RUN_ID/run.json` to `case-studies/runs/RUN_ID.json`. Both locations use the same format and verifier. Ordinary `trust check` uses committed evidence and does not launch a generation profile. [Measured comparison](../case-studies/codex-triage.md)

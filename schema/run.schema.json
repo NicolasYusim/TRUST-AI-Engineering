@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "T.R.U.S.T. completed evaluation run",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "started_at", "finished_at", "status", "spec", "evidence", "outcomes", "runner_errors", "failures", "sha256"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "run_id": {"type": "string", "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"},
+    "started_at": {"$ref": "#/$defs/timestamp"},
+    "finished_at": {"$ref": "#/$defs/timestamp"},
+    "status": {"enum": ["passed", "failed"]},
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["component", "manifest", "contract_digest", "profile_name", "profile", "producer", "protocol", "suite_path", "subject_inputs", "subject_fingerprint", "command", "test_ids", "gates"],
+      "properties": {
+        "component": {"$ref": "#/$defs/name"},
+        "manifest": {"$ref": "#/$defs/name"},
+        "contract_digest": {"$ref": "#/$defs/digest"},
+        "profile_name": {"$ref": "#/$defs/name"},
+        "profile": {"type": "object"},
+        "producer": {"$ref": "#/$defs/name"},
+        "protocol": {"type": "object"},
+        "suite_path": {"$ref": "#/$defs/name"},
+        "subject_inputs": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/digest"}},
+        "subject_fingerprint": {"$ref": "#/$defs/digest"},
+        "command": {"type": "array", "minItems": 3, "items": {"$ref": "#/$defs/name"}},
+        "test_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/name"}},
+        "gates": {
+          "type": "object", "minProperties": 1,
+          "additionalProperties": {
+            "type": "object", "required": ["comparator", "threshold"],
+            "properties": {
+              "comparator": {"enum": [">=", ">", "<=", "<", "=="]},
+              "threshold": {"type": "number"}
+            }
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["values"],
+      "properties": {
+        "values": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "number"}},
+        "cases": {"type": "array", "items": {"type": "object"}},
+        "batches": {"type": "array", "items": {"type": "object"}},
+        "adapter": {"type": "string"}
+      }
+    },
+    "outcomes": {
+      "type": "object", "minProperties": 1,
+      "additionalProperties": {"enum": ["passed", "failed", "skipped", "incomplete", "duplicate", "error", "expectedFailure", "unexpectedSuccess", "xfail", "xpass"]}
+    },
+    "runner_errors": {"type": "array", "items": {"$ref": "#/$defs/name"}},
+    "failures": {"type": "array", "items": {"$ref": "#/$defs/name"}},
+    "sha256": {"$ref": "#/$defs/digest"}
+  },
+  "$defs": {
+    "timestamp": {"type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.][0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})$"},
+    "digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "name": {"type": "string", "minLength": 1}
+  }
+}

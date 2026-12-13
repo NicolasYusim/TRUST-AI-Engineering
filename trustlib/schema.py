@@ -21,15 +21,44 @@ def _reject_non_json_constant(value: str) -> None:
     raise ValueError(f"non-JSON numeric constant {value!r}")
 
 
+def _unique_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
+def _finite_float(raw):
+    value = float(raw)
+    if not math.isfinite(value):
+        raise ValueError("non-finite JSON number")
+    return value
+
+
+def _finite_int(raw):
+    value = int(raw)
+    try:
+        math.isfinite(value)
+    except OverflowError:
+        raise ValueError("integer exceeds supported numeric range") from None
+    return value
+
+
+def strict_json(text: str) -> Any:
+    return json.loads(text, parse_constant=_reject_non_json_constant, parse_int=_finite_int,
+                      parse_float=_finite_float, object_pairs_hook=_unique_keys)
+
+
 def load_json_yaml(path: Path, root: Path) -> Any:
     """Load the strict JSON subset of YAML used by normative repository files."""
 
     try:
-        return json.loads(
-            path.read_text(encoding="utf-8"),
-            parse_constant=_reject_non_json_constant,
-        )
-    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        return strict_json(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise ValueError(f"{relative_label(path, root)}: cannot read file") from exc
+    except (ValueError, RecursionError) as exc:
         raise ValueError(
             f"{relative_label(path, root)}: invalid strict JSON-compatible YAML: {exc}"
         ) from exc
@@ -144,7 +173,7 @@ def validate_schema(
                 )
 
     if isinstance(value, str):
-        if len(value) < schema.get("minLength", 0):
+        if len(value.strip()) < schema.get("minLength", 0):
             errors.append(f"{path}: string is too short")
         pattern = schema.get("pattern")
         if pattern and not re.search(pattern, value):

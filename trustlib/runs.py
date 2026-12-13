@@ -17,7 +17,9 @@ from pathlib import Path
 
 from .evidence import subject_paths
 from .framework import COMPARATORS, _load_repository_specs, _run_adapter, _verify_exceptions, lint_manifest
-from .schema import load_json_yaml, repository_file, sha256_file
+from .schema import load_json_yaml, repository_file, sha256_file, strict_json, validate_schema
+from .reporting import runner_detail
+from .policy import installed_specs_root
 
 
 def digest(value):
@@ -155,8 +157,13 @@ def generate(root, manifest_path, name=None):
             proc = subprocess.run([sys.executable, str(producer)], cwd=work, input=json.dumps(request),
                                   capture_output=True, text=True, timeout=900)
             if proc.returncode:
-                raise ValueError(f"evaluation producer failed ({proc.returncode}): {proc.stderr.strip()[:1500]}")
-            evidence = json.loads(proc.stdout)
+                runner_detail(proc.stderr)
+                raise ValueError(f"evaluation producer failed ({proc.returncode})")
+            try:
+                evidence = strict_json(proc.stdout)
+            except (ValueError, RecursionError) as exc:
+                runner_detail(str(exc))
+                raise ValueError("evaluation producer returned invalid JSON") from exc
             decision(spec, evidence, {})  # Validate observations before starting contract tests.
             # Published Codex evidence identifies the adapter without fingerprinting its host.
             adapter = evidence.get("adapter")
@@ -176,9 +183,20 @@ def generate(root, manifest_path, name=None):
             failures = decision(spec, evidence, outcomes) + errors
             record.update(evidence=evidence, outcomes=outcomes, runner_errors=errors, failures=failures,
                           status="failed" if failures else "passed")
-    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+    except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
+        runner_detail(str(exc))
+        record["error"] = "evaluation process or file operation failed"
+    except ValueError as exc:
         record["error"] = str(exc)
-    write_json(path, finish(record))
+    finish(record)
+    if record["status"] != "incomplete":
+        try:
+            _validate_completed(record)
+        except ValueError as exc:
+            record = {key: record[key] for key in ("schema_version", "run_id", "started_at", "spec")}
+            record.update(status="incomplete", error=str(exc))
+            finish(record)
+    write_json(path, record)
     return record
 
 
@@ -195,19 +213,34 @@ def run_path(root, run_id):
     return local_file(root, path.relative_to(root).as_posix())
 
 
+def _validate_completed(record):
+    base = installed_specs_root()
+    schema = load_json_yaml(base / "schema/run.schema.json", base)
+    errors = validate_schema(record, schema, schema)
+    if errors:
+        # Report the field only. Values can contain producer diagnostics.
+        raise ValueError("invalid completed run record at " + errors[0].partition(":")[0])
+    try:
+        start, finish = (dt.datetime.fromisoformat(record[k].replace("Z", "+00:00"))
+                         for k in ("started_at", "finished_at"))
+        if not start.tzinfo or not finish.tzinfo or finish < start or finish > dt.datetime.now(dt.timezone.utc):
+            raise ValueError
+    except (TypeError, AttributeError, ValueError):
+        raise ValueError("invalid evaluation run timestamps") from None
+    if not all(key.strip() for key in (*record["outcomes"], *record["evidence"]["values"])):
+        raise ValueError("empty test or observation name")
+
+
 def read_run(root, run_id):
     record = load_json_yaml(run_path(root, run_id), root)
     if not isinstance(record, dict) or record.get("run_id") != run_id:
         raise ValueError("run identity mismatch")
     if record.get("status") == "incomplete":
         raise ValueError(f"incomplete run {run_id}")
-    if (record.get("status") not in {"passed", "failed"} or not isinstance(record.get("spec"), dict)
-            or not isinstance(record.get("runner_errors"), list) or not isinstance(record.get("failures"), list)):
-        raise ValueError("invalid completed run record")
-    checksum = record.pop("sha256", None)
-    if checksum != digest(record):
+    checksum = record.get("sha256")
+    if checksum != digest({k: v for k, v in record.items() if k != "sha256"}):
         raise ValueError("run record digest differs")
-    record["sha256"] = checksum
+    _validate_completed(record)
     return record
 
 
@@ -219,7 +252,7 @@ def verify_run(root, manifest_path, run_id, *, expected_profile=None):
     if expected_profile is not None and profile != expected_profile:
         raise ValueError("run belongs to a different evaluation profile")
     spec = specification(root, manifest_path, profile)
-    if record["spec"] != spec:
+    if digest(record["spec"]) != digest(spec):
         previous = record["spec"].get("subject_inputs", {})
         changed = [name for name, value in spec["subject_inputs"].items()
                    if isinstance(previous, dict) and previous.get(name) != value]

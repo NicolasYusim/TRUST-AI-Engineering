@@ -124,7 +124,7 @@
       "evidence": "case-studies/results/classifier.json",
       "result_key": "observations.attempts",
       "population": "Four synthetic two-feature inputs, including a tie.",
-      "evaluated_at": "2026-12-11",
+      "evaluated_at": "2026-12-13",
       "method": "Maximum forward calls counted per labeled input.",
       "rationale": "A single local forward pass suffices for each of the four fixtures."
     },
@@ -202,7 +202,7 @@
         "test_classifier.ClassifierTests.test_tie_goes_to_review"
       ],
       "population": "Four synthetic two-feature inputs, including a tie.",
-      "evaluated_at": "2026-12-11",
+      "evaluated_at": "2026-12-13",
       "evidence": "case-studies/results/classifier.json"
     },
     "blocking_metrics": {

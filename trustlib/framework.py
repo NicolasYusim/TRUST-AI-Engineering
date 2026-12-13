@@ -7,12 +7,14 @@ import operator
 import os
 import re
 import subprocess
+import unicodedata
 import tempfile
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from .reporting import Finding
+from .reporting import Finding, runner_detail
+from .policy import SPEC_FILES, check_config, load_policy, spec_root, validate_policy
 from .evidence import fingerprint_errors, subject_fingerprint, subject_paths
 from .schema import (
     dotted_get,
@@ -20,6 +22,7 @@ from .schema import (
     relative_label,
     repository_file,
     sha256_file,
+    strict_json,
     validate_schema,
 )
 
@@ -125,26 +128,30 @@ COMPARATORS = {
     ">": operator.gt,
     "<=": operator.le,
     "<": operator.lt,
-    "==": lambda left, right: math.isclose(left, right, rel_tol=1e-12, abs_tol=1e-12),
+    "==": operator.eq,
 }
 
 
 def _load_repository_specs(
     root: Path,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    specs_root = root
-    if not all((root / relative).is_file() for relative in (
-        "schema/trust.schema.json",
-        "schema/exception.schema.json",
-        "policies/risk-tiers.yaml",
-    )):
-        specs_root = root / ".trust"
-    schema = load_json_yaml(specs_root / "schema/trust.schema.json", root)
-    policy = load_json_yaml(specs_root / "policies/risk-tiers.yaml", root)
-    exception_schema = load_json_yaml(
-        specs_root / "schema/exception.schema.json",
-        root,
-    )
+    check_config(root)
+    specs_root = spec_root(root)
+    schema_file, exception_file, policy_file = (specs_root / name for name in SPEC_FILES)
+    schema = load_json_yaml(schema_file, root)
+    exception_schema = load_json_yaml(exception_file, root)
+    for path, document, mandatory in (
+        (schema_file, schema, {"component", "risk", "owner", "evaluation", "implementation"}),
+        (exception_file, exception_schema, {"component", "control", "created", "expires", "approver", "owner"}),
+    ):
+        if (not isinstance(document, dict) or document.get("type") != "object"
+                or not isinstance(document.get("required"), list)
+                or not isinstance(document.get("properties"), dict)
+                or not mandatory.issubset(document["required"])
+                or not mandatory.issubset(document["properties"])):
+            raise ValueError(f"{relative_label(path, root)}: invalid project schema")
+    policy = load_policy(policy_file, root)
+    validate_policy(policy, ALL_CONTROL_PATHS)
     return schema, policy, exception_schema
 
 
@@ -335,7 +342,7 @@ def _risk_and_authority_errors(
                 f"$.{control_path}.status: tier/policy requires enforced or exception"
             )
 
-    required_statuses = authority_policy.get("required_statuses", {})
+    required_statuses = {**tier.get("required_statuses", {}), **authority_policy.get("required_statuses", {})}
     for control_path, expected in required_statuses.items():
         try:
             actual = dotted_get(manifest, f"{control_path}.status")
@@ -542,6 +549,10 @@ def _traceability_consistency_errors(manifest: dict[str, Any]) -> list[str]:
 def _evaluation_contract_errors(manifest: dict[str, Any], check_observed: bool = True) -> list[str]:
     errors: list[str] = []
     lifecycle = manifest.get("lifecycle", "active")
+    if lifecycle == "active":
+        for field in ("owner", "risk.reviewed_by", "resilience.owner"):
+            if _identity(dotted_get(manifest, field)) in ("", "unassigned-owner", "unassigned-reviewer"):
+                errors.append(f"$.{field}: active manifests require an assigned identity")
     if lifecycle == "draft":
         errors.append(
             "$.lifecycle: draft manifest cannot pass the repository gate; "
@@ -552,6 +563,7 @@ def _evaluation_contract_errors(manifest: dict[str, Any], check_observed: bool =
     if generation and generation["default"] not in generation["profiles"]:
         errors.append("$.evaluation.generation.default: select a declared profile")
     suite = evaluation.get("suite", {})
+    errors.extend(_date_not_future(suite.get("evaluated_at"), "$.evaluation.suite.evaluated_at"))
     suite_path = suite.get("path", "")
     if suite_path and not suite_path.startswith(("tests/", "evals/")):
         errors.append(
@@ -624,7 +636,14 @@ def _evaluation_contract_errors(manifest: dict[str, Any], check_observed: bool =
                 f"{observed!r} does not satisfy {comparator_name} {threshold!r}"
             )
 
+    populations, results = set(), set()
     for index, slice_metric in enumerate(evaluation.get("slices", [])):
+        population = _identity(slice_metric["population"])
+        result_key = slice_metric["result_key"]
+        if population in populations or result_key in results:
+            errors.append(f"$.evaluation.slices[{index}]: each slice needs a distinct population and result key")
+        populations.add(population)
+        results.add(result_key)
         if slice_metric.get("evidence") != evidence_path:
             errors.append(
                 f"$.evaluation.slices[{index}].evidence: must match "
@@ -654,6 +673,10 @@ def _evaluation_contract_errors(manifest: dict[str, Any], check_observed: bool =
     return errors
 
 
+def _identity(value: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
 def _exception_declaration_errors(
     manifest: dict[str, Any],
     root: Path,
@@ -661,11 +684,15 @@ def _exception_declaration_errors(
 ) -> list[str]:
     errors: list[str] = []
     component = manifest.get("component")
-    controls_by_exception = {
-        control.get("exception_id"): path
-        for path, control in _control_entries(manifest)
-        if control.get("status") == "exception"
-    }
+    controls_by_exception = {}
+    for path, control in _control_entries(manifest):
+        if control["status"] != "exception" or "exception_id" not in control:
+            continue
+        key = control["exception_id"]
+        if key in controls_by_exception:
+            errors.append(f"$.{path}: {key} already applies to {controls_by_exception[key]}")
+        else:
+            controls_by_exception[key] = path
     for exception_id in manifest.get("exceptions", []):
         path, exception_label = _exception_path(root, exception_id)
         if not path.exists():
@@ -689,6 +716,9 @@ def _exception_declaration_errors(
         )
         if not isinstance(exception, dict):
             continue
+        for identity in ("owner", "approver"):
+            if _identity(str(exception.get(identity, ""))) in ("", "unassigned-owner", "unassigned-reviewer"):
+                errors.append(f"{exception_label}: $.{identity} needs an assigned identity")
         if exception.get("id") != exception_id:
             errors.append(
                 f"{exception_label}: $.id must equal {exception_id!r}"
@@ -728,7 +758,8 @@ def lint_manifest(
         return [f"{label}: migrate manifest 2.0 to 2.1: update the local schema with trust init, "
                 "qualify unittest IDs, then rerun the evaluation and record its subject_fingerprint"]
     errors = [
-        Finding(f"{label}: {error}", "TRUST.Schema")
+        Finding(f"{label}: {error}", "TRUST.Schema",
+                subject=error.split("missing required field ", 1)[1].strip("'") if "missing required field " in error else None)
         for error in validate_schema(manifest, schema, schema)
     ]
     if not isinstance(manifest, dict):
@@ -846,11 +877,17 @@ def _artifact_result(
         return None, f"result_key {result_key!r} does not exist in evidence artifact"
 
 
+def _metric_record(metric: dict) -> dict:
+    return {**{key: metric[key] for key in ("result_key", "observed", "threshold", "comparator",
+                                            "unit", "test_ids")}, "actual": None, "decision": "not_run"}
+
+
 def _verify_evaluation(
     manifest: dict[str, Any],
     root: Path,
     label: str,
     fingerprint: dict,
+    record=None,
 ) -> tuple[list[str], tuple[str, ...] | None]:
     errors: list[str] = []
     evaluation = manifest["evaluation"]
@@ -933,84 +970,37 @@ def _verify_evaluation(
                 f"{expected_suite!r}"
             )
 
-        for metric_id, metric in evaluation["blocking_metrics"].items():
-            if result_tests.get(metric["result_key"]) != metric["test_ids"]:
-                errors.append(
-                    f"{label}: $.evaluation.blocking_metrics.{metric_id}.test_ids: "
-                    f"must equal {suite['evidence']} result_tests entry for "
-                    f"{metric['result_key']!r}"
-                )
-            result, result_error = _artifact_result(
-                artifact,
-                metric["result_key"],
-            )
-            if result_error:
-                errors.append(
-                    f"{label}: $.evaluation.blocking_metrics.{metric_id}: "
-                    f"{result_error}"
-                )
+        checks = [(f"blocking_metrics.{key}", metric, record["metrics"][key] if record else None)
+                  for key, metric in evaluation["blocking_metrics"].items()]
+        checks.extend((f"slices[{i}]", metric, record["slices"][i] if record else None)
+                      for i, metric in enumerate(evaluation["slices"]))
+        for field, metric, summary in checks:
+            field = "$.evaluation." + field
+            before = len(errors)
+            if summary is not None:
+                summary["decision"] = "failed"
+            key = metric["result_key"]
+            if result_tests.get(key) != metric["test_ids"]:
+                errors.append(f"{label}: {field}.test_ids: must equal {suite['evidence']} "
+                              f"result_tests entry for {key!r}")
+            result, problem = _artifact_result(artifact, key)
+            if problem:
+                errors.append(f"{label}: {field}: {problem}")
                 continue
-            if (
-                not isinstance(result, (int, float))
-                or isinstance(result, bool)
-                or not math.isfinite(result)
-            ):
-                errors.append(
-                    f"{label}: $.evaluation.blocking_metrics.{metric_id}: "
-                    "evidence result must be a finite number"
-                )
+            if type(result) not in (int, float) or not math.isfinite(result):
+                errors.append(f"{label}: {field}: evidence result must be a finite number")
                 continue
-            if not math.isclose(
-                float(result),
-                float(metric["observed"]),
-                rel_tol=1e-12,
-                abs_tol=1e-12,
-            ):
-                field = f"$.evaluation.blocking_metrics.{metric_id}.observed"
+            if not math.isclose(result, metric["observed"], rel_tol=1e-12, abs_tol=1e-12):
                 errors.append(Finding(
-                    f"{label}: {field}: declares {metric['observed']!r}, evidence contains {result!r}",
-                    "TRUST.MetricMismatch", field, metric["observed"], result,
-                ))
-
-        for index, slice_metric in enumerate(evaluation["slices"]):
-            if (
-                result_tests.get(slice_metric["result_key"])
-                != slice_metric["test_ids"]
-            ):
-                errors.append(
-                    f"{label}: $.evaluation.slices[{index}].test_ids: must equal "
-                    f"{suite['evidence']} result_tests entry for "
-                    f"{slice_metric['result_key']!r}"
-                )
-            result, result_error = _artifact_result(
-                artifact,
-                slice_metric["result_key"],
-            )
-            if result_error:
-                errors.append(
-                    f"{label}: $.evaluation.slices[{index}]: {result_error}"
-                )
-                continue
-            if (
-                not isinstance(result, (int, float))
-                or isinstance(result, bool)
-                or not math.isfinite(result)
-            ):
-                errors.append(
-                    f"{label}: $.evaluation.slices[{index}]: evidence result "
-                    "must be a finite number"
-                )
-                continue
-            if not math.isclose(
-                float(result),
-                float(slice_metric["observed"]),
-                rel_tol=1e-12,
-                abs_tol=1e-12,
-            ):
-                errors.append(
-                    f"{label}: $.evaluation.slices[{index}].observed: declares "
-                    f"{slice_metric['observed']!r}, evidence contains {result!r}"
-                )
+                    f"{label}: {field}.observed: declares {metric['observed']!r}, evidence contains {result!r}",
+                    "TRUST.MetricMismatch", field + ".observed", metric["observed"], result))
+            elif not COMPARATORS[metric["comparator"]](result, metric["threshold"]):
+                errors.append(Finding(
+                    f"{label}: {field}: evidence {result!r} does not satisfy "
+                    f"{metric['comparator']} {metric['threshold']!r}",
+                    "TRUST.MetricThreshold", field + ".threshold", metric["threshold"], result))
+            if summary is not None:
+                summary.update(actual=result, decision="passed" if len(errors) == before else "failed")
 
     return errors, tuple(suite["command"])
 
@@ -1150,7 +1140,7 @@ def _verify_exceptions(
                 f"{label}: {exception_id}: tier {tier_name!r} allows at most "
                 f"{maximum_days} exception days"
             )
-        if exception.get("owner") == exception.get("approver"):
+        if _identity(exception["owner"]) == _identity(exception["approver"]):
             errors.append(
                 f"{label}: {exception_id}: owner and approver must be independent"
             )
@@ -1178,7 +1168,7 @@ def verify_manifest(
 
 
 def _verify_contract(
-    manifest: dict, policy: dict, root: Path, label: str,
+    manifest: dict, policy: dict, root: Path, label: str, record=None,
 ) -> tuple[list[str], tuple[str, ...] | None]:
     errors: list[str] = []
     errors.extend(Finding(e, "TRUST.ControlEvidence") for e in _verify_control_evidence(manifest, root, label))
@@ -1193,7 +1183,7 @@ def _verify_contract(
     errors.extend(e if isinstance(e, Finding) else Finding(e, "TRUST.Observation")
                   for e in _verify_number_evidence(manifest, root, label, fingerprint))
     errors.extend(Finding(e, "TRUST.Exception") for e in _verify_exceptions(manifest, policy, root, label))
-    evaluation_errors, command = _verify_evaluation(manifest, root, label, fingerprint)
+    evaluation_errors, command = _verify_evaluation(manifest, root, label, fingerprint, record)
     errors.extend(e if isinstance(e, Finding) else Finding(e, "TRUST.EvaluationEvidence") for e in evaluation_errors)
     return errors, command
 
@@ -1209,28 +1199,30 @@ def _run_adapter(command: tuple[str, ...], root: Path, *, collect: bool = False,
         del env["TRUST_EVAL_RESULT"]
     backend = command[2]
     runner = Path(__file__).with_name(f"{backend}_runner.py")
-    options = ["collect" if collect else "run"] if backend == "pytest" else []
+    options = ["collect" if collect else "run"]
     with tempfile.TemporaryDirectory(prefix="trust-unittest-") as directory:
         report = Path(directory) / "outcomes.json"
         try:
             result = subprocess.run(
                 [command[0], str(runner), str(report), *options, *command[3:]],
-                cwd=root, check=False, capture_output=True, text=True, timeout=60, env=env,
+                cwd=root, check=False, capture_output=True, text=True, errors="replace", timeout=60, env=env,
             )
         except subprocess.TimeoutExpired:
-            return {}, [f"evaluation command timed out after 60s: {list(command)!r}"]
+            return {}, ["evaluation command timed out after 60s"]
         except OSError as exc:
-            return {}, [f"cannot start evaluation command: {exc}"]
+            runner_detail(str(exc))
+            return {}, ["cannot start evaluation command"]
         errors = []
         if result.returncode:
-            detail = (result.stderr or result.stdout).strip()
-            errors.append(f"evaluation command failed ({result.returncode}): {detail}")
+            runner_detail(result.stderr or result.stdout)
+            errors.append(f"evaluation command failed ({result.returncode})")
         try:
-            outcomes = json.loads(report.read_text(encoding="utf-8"))
+            outcomes = strict_json(report.read_text(encoding="utf-8"))
             if not isinstance(outcomes, list if collect else dict):
                 raise ValueError("unexpected test report format")
         except (OSError, ValueError) as exc:
-            return {}, errors + [f"evaluation command produced no valid {backend} report: {exc}"]
+            runner_detail(str(exc))
+            return {}, errors + [f"evaluation command produced no valid {backend} report"]
         return outcomes, errors
 
 
@@ -1264,6 +1256,11 @@ def verify_components(
     except ValueError as exc:
         return 0, {path: [str(exc)] for path in selected}
 
+    inventory = manifest_paths(root)
+    specs = spec_root(root)
+    shared = [specs / name for name in SPEC_FILES]
+    if specs != root:
+        shared.append(root / ".trust/config.json")
     commands: dict[tuple[str, ...], dict[Path, list[str]]] = {}
     snapshots: dict[str, str] = {}
     owners: dict[str, set[Path]] = {}
@@ -1287,18 +1284,26 @@ def verify_components(
                     "required_tests": {test: "not_run" for test in suite["test_ids"]},
                     "subject_fingerprint": subject_fingerprint(manifest, root)["sha256"],
                     "population": suite["population"],
-                    "metrics": {m["result_key"]: {key: m[key] for key in (
-                        "observed", "threshold", "comparator", "unit", "test_ids"
-                    )} for m in manifest["evaluation"]["blocking_metrics"].values()},
+                    "metrics": {key: _metric_record(m) for key, m in manifest["evaluation"]["blocking_metrics"].items()},
+                    "slices": [dict(_metric_record(m), name=m["name"], population=m["population"])
+                               for m in manifest["evaluation"]["slices"]],
+                    "exceptions": manifest["exceptions"], "policy_version": policy["schema_version"],
                 }
             if execute_commands:
-                for relative in sorted(_saved_paths(manifest) | subject_paths(manifest)):
+                inputs = _saved_paths(manifest) | subject_paths(manifest)
+                inputs.update(relative_label(file, root) for file in [path, *shared])
+                for exception_id in manifest["exceptions"]:
+                    file, relative = _exception_path(root, exception_id)
+                    inputs.add(relative)
+                    inputs.update(load_json_yaml(file, root)["evidence"])
+                for relative in sorted(inputs):
                     if relative not in snapshots:
                         snapshots[relative] = _file_digest(root, relative)
                     owners.setdefault(relative, set()).add(path)
                 if records is not None:
                     records[label]["evidence_sha256"] = snapshots[suite["evidence"]]
-            contract_errors, command = _verify_contract(manifest, policy, root, label)
+            contract_errors, command = _verify_contract(
+                manifest, policy, root, label, records[label] if records is not None else None)
         except (ValueError, OSError) as exc:
             errors.append(f"{label}: {exc}")
             continue
@@ -1323,6 +1328,10 @@ def verify_components(
                                                   "TRUST.RequiredTest", "$.evaluation.suite.test_ids", "passed", status, test_id))
 
     # A later suite may touch an earlier component's saved result.
+    if manifest_paths(root) != inventory or spec_root(root) != specs:
+        for path in findings:
+            findings[path].append(Finding(f"{relative_label(path, root)}: component inventory changed during evaluation",
+                                          "TRUST.InventoryChanged"))
     for relative, original in snapshots.items():
         try:
             if _file_digest(root, relative) == original:
@@ -1333,7 +1342,7 @@ def verify_components(
         for path in owners[relative]:
             findings[path].append(Finding(f"{relative_label(path, root)}: {relative}: "
                                           f"saved input or evidence changed during evaluation ({reason})",
-                                          "TRUST.EvidenceChanged", actual=relative))
+                                          "TRUST.EvidenceChanged", actual=relative, subject=relative))
     return len(commands), findings
 
 

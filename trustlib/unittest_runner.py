@@ -40,11 +40,39 @@ class OutcomeRunner(unittest.TextTestRunner):
     resultclass = OutcomeResult
 
 
+class CollectionRunner(unittest.TextTestRunner):
+    """Use the same loader, module paths and load_tests hooks without running cases."""
+
+    def run(self, test):
+        result = self._makeResult()
+        result.ids = []
+
+        def visit(item):
+            if isinstance(item, unittest.TestSuite):
+                for child in item:
+                    visit(child)
+            else:
+                result.ids.append(item.id())
+
+        visit(test)
+        return result
+
+
 if __name__ == "__main__":
     report = Path(sys.argv[1])
     sys.path[0] = str(Path.cwd())
+    collect = sys.argv[2] == "collect"
+    loader = unittest.TestLoader()
     program = unittest.main(
-        module=None, argv=["unittest", *sys.argv[2:]], testRunner=OutcomeRunner, exit=False
+        module=None, argv=["unittest", *sys.argv[3:]], testLoader=loader,
+        testRunner=CollectionRunner if collect else OutcomeRunner, exit=False
     )
-    report.write_text(json.dumps(program.result.report()), encoding="utf-8")
+    if collect:
+        if loader.errors:
+            print(*loader.errors, sep="\n", file=sys.stderr)
+            sys.exit(1)
+        data = program.result.ids
+    else:
+        data = program.result.report()
+    report.write_text(json.dumps(data), encoding="utf-8")
     sys.exit(0 if program.result.wasSuccessful() else 1)
