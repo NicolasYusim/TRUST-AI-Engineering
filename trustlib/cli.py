@@ -16,10 +16,12 @@ from typing import Any
 from . import __version__
 from .evidence import subject_paths
 from .reporting import VERBOSE, Finding, as_sarif, check_output_target, issue, portable_report
-from .runs import RUN_ID, generate, verify_run, write_json
+from .runs import RUN_ID, generate, review, verify_run, write_json
+from .protocol import PROFILE, gate_results
+from .workspace import check_inventory, doctor, inventory, placeholders
 from .policy import (
     CONFIG_VERSION, POLICY_PATH, SPEC_FILES, STANDARD_20, check_config,
-    installed_specs_root, load_policy, spec_root,
+    installed_specs_root, load_policy, normalized_hash, spec_root,
 )
 from .framework import (
     ALL_CONTROL_PATHS,
@@ -90,10 +92,12 @@ def _init_project(root: Path) -> int:
         contents[relative] = source.read_bytes()
         if relative == POLICY_PATH:
             contents[relative] = (json.dumps(load_policy(source, specs_root), indent=2) + "\n").encode()
-        if target.exists() and target.read_bytes() != contents[relative]:
-            if relative == POLICY_PATH and sha256_file(target) == STANDARD_20:
+        if target.exists() and target.read_bytes().replace(b"\r\n", b"\n") != contents[relative].replace(b"\r\n", b"\n"):
+            if relative == POLICY_PATH and normalized_hash(target) == STANDARD_20:
                 upgrades.add(relative)
-            elif relative == "schema/trust.schema.json" and sha256_file(target) in (LEGACY_SCHEMA_SHA256, "9247bff007a499fb574b9d5775be73f5a57f995eff4f6b181f44f4bffe11884b"):
+            elif relative == "schema/trust.schema.json" and normalized_hash(target) == "136f96b079736446f7513e133b9574461852f385cfaf258eb0b8f8d9c9d9a47":
+                upgrades.add(relative)
+            elif relative == "schema/trust.schema.json" and normalized_hash(target) in (LEGACY_SCHEMA_SHA256, "9247bff007a499fb574b9d5775be73f5a57f995eff4f6b181f44f4bffe11884b"):
                 previous_schema = "0.1.0" if sha256_file(target) == LEGACY_SCHEMA_SHA256 else "0.2.0 preview"
                 upgrades.add(relative)
             else:
@@ -103,6 +107,7 @@ def _init_project(root: Path) -> int:
         for relative in conflicts:
             print(f"- {relative}")
         print("Move or reconcile the files, then run trust init again.")
+        print("Check that Git ignores .trust/runs/ before creating new records.")
         return 1
 
     for relative, data in contents.items():
@@ -201,7 +206,8 @@ def _matching_tests(root: Path, component: str, sources: list[Path]) -> list[Pat
             content = path.read_text(encoding="utf-8").lower()
         except (OSError, UnicodeDecodeError):
             continue
-        if any(token and token in content for token in tokens):
+        if any(token and (token in content or path.stem.lower() in {f"test_{token}", f"{token}_test"})
+               for token in tokens):
             matches.append(path)
     return matches
 
@@ -449,6 +455,7 @@ def _add_component(
     runner: str = "unittest",
     dependencies: tuple[str, ...] = (),
     collect_unittest: bool = False,
+    test_files: tuple[str, ...] = (),
 ) -> int:
     if not _initialized(root):
         print("No T.R.U.S.T. project found in this directory.")
@@ -487,7 +494,15 @@ def _add_component(
         print("Choose another name with --name or edit the existing manifest.")
         return 1
 
-    tests = _matching_tests(root, component, sources)
+    tests = []
+    for name in dict.fromkeys(test_files):
+        if (not re.fullmatch(r"tests/[A-Za-z0-9_./-]+\.py", name) or ".." in Path(name).parts
+                or repository_file(root, name)[1]):
+            print("Each --tests argument must be an existing Python file under tests/.")
+            return 2
+        tests.append(root / name)
+    if not tests:
+        tests = _matching_tests(root, component, sources)
     expected_test = root / "tests" / f"test_{component.replace('-', '_')}.py"
     paths = tests or [expected_test]
     targets = [_repository_path(path, root) for path in paths]
@@ -758,7 +773,7 @@ def _check_framework(root: Path, report: dict) -> int:
 
 def _required_run(value):
     key, separator, run_id = value.partition("=")
-    if not separator or not re.fullmatch(r"[a-z][a-z0-9-]+:[A-Za-z0-9_.-]+", key):
+    if not separator or not re.fullmatch(r"[a-z][a-z0-9-]+:" + PROFILE, key) or key.split(":", 1)[1].strip() != key.split(":", 1)[1]:
         raise argparse.ArgumentTypeError("expected COMPONENT:PROFILE=RUN_ID")
     if not RUN_ID.fullmatch(run_id):
         raise argparse.ArgumentTypeError("expected a lowercase UUID for RUN_ID")
@@ -779,6 +794,8 @@ def _check_runs(root, requirements, report):
             record = verify_run(root, path, run_id, expected_profile=profile)
             if record["spec"]["component"] != component:
                 raise ValueError("component identity changed during verification")
+            result["gates"] = gate_results(record["spec"], record["evidence"])
+            result["approval_digest"] = record.get("approval_digest")
             if record["status"] != "passed":
                 raise ValueError("evaluation failed")
         except (ValueError, OSError, KeyError, TypeError) as exc:
@@ -810,15 +827,21 @@ def build_parser() -> argparse.ArgumentParser:
     add_parser.add_argument("--runner", choices=("unittest", "pytest"), default="unittest")
     add_parser.add_argument("--collect-unittest", action="store_true",
                             help="import trusted test modules to collect inherited and dynamic unittest IDs")
+    add_parser.add_argument("--tests", action="append", default=[], metavar="FILE",
+                            help="select explicit test files instead of automatic discovery (repeatable)")
     add_parser.add_argument("--dependency", action="append", default=[], metavar="FILE",
                             help="include a model, prompt or data file in the fingerprint (repeatable)")
     add_parser.add_argument("--name")
     add_parser.add_argument("--owner", default="unassigned-owner")
 
+    diagnose = subparsers.add_parser("doctor", help="inspect evidence and project settings without running project code")
+    diagnose.add_argument("--strict", action="store_true", help="also fail on recommendations")
+    subparsers.add_parser("inventory", help="print component IDs and paths for .trust/inventory.json")
     lint_parser = subparsers.add_parser(
         "lint", help="validate manifest declarations and policy semantics"
     )
     lint_parser.add_argument("paths", nargs="*")
+    lint_parser.add_argument("--strict", action="store_true", help="reject remaining generated placeholder text")
     verify_parser = subparsers.add_parser(
         "verify",
         help="verify evidence, hashes, results, exceptions, and run eval suites",
@@ -836,7 +859,9 @@ def build_parser() -> argparse.ArgumentParser:
     check_parser = subparsers.add_parser(
         "check", help="verify component claims and return a repository decision"
     )
-    check_parser.add_argument("--require-run", type=_required_run, action="append", default=[],
+    check_parser.add_argument("--require-measurements", action="store_true", help="require version 1.2 measurement contracts")
+    check_parser.add_argument("--require-inventory", action="store_true", help="require a checked-in .trust/inventory.json")
+    check_parser.add_argument("--require-run", action="append", default=[],
                               metavar="COMPONENT:PROFILE=RUN_ID",
                               help="also require a specific passing evaluation run (repeatable)")
     check_parser.add_argument("--details", action="store_true", help="list every unresolved draft control")
@@ -847,6 +872,10 @@ def build_parser() -> argparse.ArgumentParser:
     run = evaluation.add_parser("run", help="produce an immutable evaluation run")
     run.add_argument("manifest")
     run.add_argument("--profile")
+    renew = evaluation.add_parser("review", help="accept current approvals for a verified measurement")
+    renew.add_argument("manifest")
+    renew.add_argument("--run-id", required=True)
+    renew.add_argument("--accept-current-exceptions", action="store_true", required=True)
     runtime = subparsers.add_parser("runtime").add_subparsers(dest="operation", required=True)
     demo = runtime.add_parser("demo", help="exercise SQLite permit revocation and lost-response recovery")
     demo.add_argument("manifest")
@@ -873,6 +902,25 @@ def main(argv: list[str] | None = None) -> int:
         VERBOSE.reset(token)
 
 
+def _deliver(report, args):
+    """Stage both formats before replacing either previous decision."""
+    from tempfile import TemporaryDirectory
+    from contextlib import ExitStack
+
+    with ExitStack() as stack:
+        staged = []
+        for path, data in ((args.sarif_out, as_sarif(report) if args.sarif_out else None), (args.json_out, report)):
+            if path:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                folder = stack.enter_context(TemporaryDirectory(dir=path.parent))
+                source = Path(folder) / "report"
+                write_json(source, data)
+                staged.append((source, path))
+        for source, path in staged:
+            check_output_target(path, "json" if path == args.json_out else "sarif")
+            source.replace(path)
+
+
 def _dispatch(args) -> int:
     root = args.root.resolve()
 
@@ -884,11 +932,17 @@ def _dispatch(args) -> int:
     if args.command == "add":
         check_config(root)
         return _add_component(root, args.path, args.name, args.owner, args.runner,
-                              tuple(args.dependency), args.collect_unittest)
+                              tuple(args.dependency), args.collect_unittest, tuple(args.tests))
     if args.command != "check" and not _initialized(root):
         print("No T.R.U.S.T. project found in this directory.")
         print("Run: trust init")
         return 2
+
+    if args.command == "doctor":
+        return doctor(root, manifest_paths(root), args.strict)
+    if args.command == "inventory":
+        print(json.dumps(inventory(root, manifest_paths(root)), indent=2))
+        return 0
 
     if args.command in ("eval", "compare", "runtime") or (args.command == "verify" and args.run_id):
         try:
@@ -900,7 +954,9 @@ def _dispatch(args) -> int:
                 from .comparison import compare_runs
                 print(json.dumps(compare_runs(root, args.left, args.right), indent=2))
                 return 0
-            if args.command == "eval":
+            if args.command == "eval" and args.operation == "review":
+                record = review(root, args.manifest, args.run_id)
+            elif args.command == "eval":
                 record = generate(root, args.manifest, args.profile)
             else:
                 if len(args.paths) != 1:
@@ -920,6 +976,14 @@ def _dispatch(args) -> int:
         if errors:
             _print_errors(errors)
             return 1
+        paths = [root / name for name in args.paths] if args.paths else manifest_paths(root)
+        warnings = [f"{_repository_path(path, root)}: {message}" for path in paths
+                    for message in placeholders(load_json_yaml(path, root))]
+        if warnings and args.strict:
+            _print_errors(warnings)
+            return 1
+        for warning in warnings:
+            print(f"Warning: {warning}")
         print(f"OK: {count} component declaration(s)")
         return 0
     if args.command == "verify":
@@ -981,14 +1045,18 @@ def _dispatch(args) -> int:
         try:
             if args.json_out and args.sarif_out and len(targets) == 1:
                 raise ValueError("JSON and SARIF require different output paths")
-            check_output_target(args.json_out, "json")
-            check_output_target(args.sarif_out, "sarif")
             protected = [spec_root(root) / name for name in SPEC_FILES]
-            protected.append(root / ".trust/config.json")
+            protected.extend([root / ".trust/config.json", root / ".trust/inventory.json"])
             protected.extend((spec_root(root) / "exceptions").glob("*.yaml"))
             if any(path.resolve() in targets for path in protected):
                 raise ValueError("report destination overlaps project configuration")
-            for _, _, run_id in args.require_run:
+            try:
+                requirements = [_required_run(value) for value in args.require_run]
+                argument_error = None
+            except argparse.ArgumentTypeError as exc:
+                requirements = []
+                argument_error = str(exc)
+            for _, _, run_id in requirements:
                 for path in (root / ".trust/runs" / run_id / "run.json",
                              root / "case-studies/runs" / (run_id + ".json")):
                     if path.resolve() in targets:
@@ -998,35 +1066,45 @@ def _dispatch(args) -> int:
                 inputs = {path}
                 try:
                     inputs.update((root / f).resolve() for f in _saved_paths(manifest) | subject_paths(manifest))
-                except (KeyError, TypeError, AttributeError):
+                except (KeyError, TypeError, AttributeError, ValueError):
                     pass  # The verifier reports malformed manifests.
                 if inputs & targets:
                     raise ValueError("report destination overlaps a component input or evidence file")
         except (OSError, ValueError) as exc:
-            _print_errors([str(exc)])
+            _print_errors([str(exc) if isinstance(exc, ValueError) else "invalid report destination"])
             return 2
         report = {"schema_version": "1.1", "check_id": str(uuid.uuid4()), "tool": "T.R.U.S.T.",
                   "root": ".", "components": {}, "required_runs": [], "findings": [], "commands_run": 0}
         framework = _framework_repository(root)
         try:
+            check_output_target(args.json_out, "json")
+            check_output_target(args.sarif_out, "sarif")
+        except ValueError as exc:
+            argument_error = str(exc)
+        try:
+            if argument_error:
+                raise ValueError(argument_error)
             if not _initialized(root):
                 raise ValueError("No T.R.U.S.T. project found in this directory. Run: trust init")
             _load_repository_specs(root)
+            check_inventory(root, manifest_paths(root), args.require_inventory)
             code = _check_framework(root, report) if framework else _check_project(root, report, args.details)
-            _check_runs(root, args.require_run, report)
+            if args.require_measurements:
+                for path, component in report["components"].items():
+                    if component.get("measurement_binding") == "legacy":
+                        message = "Re-evaluate this component with result 1.2 measurement contracts"
+                        report["findings"].append(issue(root, path, component["component"], message, "TRUST.LegacyEvidence"))
+                        _print_errors([f"{path}: {message}"])
+                        code = 1
+            _check_runs(root, requirements, report)
         except (ValueError, OSError, TypeError, KeyError, AttributeError, IndexError,
                 OverflowError, RecursionError, re.error) as exc:
             message = str(exc) if isinstance(exc, ValueError) else "invalid configuration or unreadable project data"
             report["findings"].append(issue(root, None, None, message, "TRUST.Configuration"))
             _print_errors([message])
-            code = 1
+            code = 2 if argument_error else 1
         if any(run["decision"] == "failed" for run in report["required_runs"]):
             code = 1
-        if framework and not code:
-            print(f"OK: {len(report['components'])} manifests, evidence, {report['commands_run']} "
-                  "evaluation command(s), registry, docs, links, and coverage")
-        else:
-            print(f"\nTRUST check {'failed' if code else 'passed'}")
         report["decision"] = "passed" if code == 0 else "failed"
         failed = {i["component"] for i in report["findings"]}
         for component in report["components"].values():
@@ -1041,14 +1119,31 @@ def _dispatch(args) -> int:
                 component["decision"] = "passed"
             else:
                 component["decision"] = "not_run"
+            component["control_outcomes"] = {
+                key: {test: component["required_tests"].get(test, "not_run") for test in tests}
+                for key, tests in component.get("control_tests", {}).items()
+            }
+        report = portable_report(report, root)
         try:
-            report = portable_report(report, root)
-            if args.json_out:
-                write_json(args.json_out, report)
-            if args.sarif_out:
-                write_json(args.sarif_out, as_sarif(report))
-        except (OSError, ValueError) as exc:
-            _print_errors([str(exc)])
+            _deliver(report, args)
+        except (OSError, ValueError):
+            message = "Could not write all requested reports. Check output directories and permissions."
+            _print_errors([message])
+            report["decision"] = "failed"
+            report["findings"].append(issue(root, None, None, message, "TRUST.ReportWrite"))
+            # Publish a consistent failure to every destination still available.
+            for path, data in ((args.json_out, report), (args.sarif_out, as_sarif(report))):
+                if path:
+                    try:
+                        check_output_target(path, "json" if path == args.json_out else "sarif")
+                        write_json(path, data)
+                    except (OSError, ValueError):
+                        pass
             return 2
+        if framework and not code:
+            print(f"OK: {len(report['components'])} manifests, evidence, {report['commands_run']} "
+                  "evaluation command(s), registry, docs, links, and coverage")
+        else:
+            print(f"\nTRUST check {'failed' if code else 'passed'}")
         return code
     return 2

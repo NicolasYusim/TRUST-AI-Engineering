@@ -1,14 +1,23 @@
-# Upgrade an existing project to 0.2.4
+# Upgrade an existing project to 0.2.5
 
 Install the tagged release in your project environment if you import `trustlib`.
 
 ```sh
-python -m pip install --upgrade 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.4'
+python -m pip install --upgrade 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.5'
 trust --version
 ```
 
 The PyPI distribution is `trust-ai-engineering`. The executable is `trust`.
-Versions 0.2.0 through 0.2.4 share manifest format 2.1 and result format 1.1.
+
+## From 0.2.4
+
+Manifest 2.1, results 1.1 and compatible archived runs remain readable. Start with `trust doctor`. Run `trust init` to update an unmodified bundled schema for the new optional fields. Preserve custom specifications and merge changes manually. The loader recognizes standard LF and CRLF policy files. Evidence still fingerprints the actual bytes.
+
+1. Check Python test files cited by enforced controls. Each must map to at least one required suite ID. Use explicit control `test_ids` to narrow the mapping. Use `trust lint --strict` to reject remaining generated text.
+2. Review protocol gates. If a profile inherits different thresholds on one result key, declare the intended gate in its protocol. Profile names can contain spaces inside the name. Quote the entire `--require-run` argument in a shell.
+3. Review exceptions before reusing archived measurements. An old run with an exception needs a current review. The published Sol and Astra records have no exceptions and remain usable unchanged.
+4. Re-evaluate with result format 1.2, review `trust inventory` and enable the two optional CI requirements once ready. Use the [verification guide](verification.md) for the exact commands and formats.
+5. SQLite stores migrate when the controller opens them. Stop old writers before updating and reissue outstanding permits after reviewing the current queue. Receipts and completed operations remain available.
 
 ## Review the policy and run records
 
@@ -26,7 +35,7 @@ If `pipx list` shows a previous T.R.U.S.T. installation from this repository und
 
 ```sh
 pipx uninstall trust-ai
-pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.4'
+pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.5'
 trust --version
 trust demo
 ```
@@ -50,16 +59,18 @@ The suite path and SHA-256 identify the primary file. The component fingerprint 
 
 ## Migrating from 0.1.0
 
-1. Install the 0.2.4 wheel in the environment running the CLI. From the external project root, run `trust init`. It upgrades the byte-identical 0.1.0 component schema. If the project customized its local specs, reconcile the reported files with the new wheel's `share/trust-ai-engineering/` directory and preserve local policy decisions.
+1. Install the 0.2.5 wheel in the environment running the CLI. From the external project root, run `trust init`. It upgrades the byte-identical 0.1.0 component schema. If the project customized its local specs, reconcile the reported files with the new wheel's `share/trust-ai-engineering/` directory and preserve local policy decisions.
 2. Set the component manifest's `schema_version` to `2.1`. Run its declared unittest command with `-v` and use full IDs such as `test_classifier.ClassifierTests.test_classification` throughout the suite, blocking metrics, slices and result mappings. Use the module names from the same discovery root as CI.
 3. Review the files listed in `implementation.code` and `implementation.tests`. Add any other inputs to `implementation.dependencies`, including data, helpers, model configuration, prompts, tool schemas or policy files used for this claim. The suite path is included automatically. Store provider IDs and inference settings in versioned configuration files. The fingerprint covers the declared file contents.
 4. For each operational setting with a measured basis, keep the policy choice in `value`. Record its observed value, method and result key, and include the corresponding observation in the measurement artifact. See [evidence labels](evidence-labels.md).
-5. Rerun the component evaluation. The result format is `1.1`. During evidence production, record the current fingerprint under the component ID. A shared artifact carries a separate entry for each component it evaluates. Use the same entry in separate measured-setting artifacts. The helper returns the SHA-256 of each input and a digest of the sorted path-to-digest map.
+5. Rerun the component evaluation. Use result format `1.2`. During evidence production, record the current fingerprint under the component ID. A shared artifact carries a separate entry for each component it evaluates. Use the same entry in separate measured-setting artifacts. The helper returns the SHA-256 of each input and a digest of the sorted path-to-digest map.
 
    ```python
    from pathlib import Path
-   from trustlib.evidence import subject_fingerprint
+   from trustlib.evidence import measurement_contracts, subject_fingerprint
 
+   result["schema_version"] = "1.2"
+   result.setdefault("measurements", {})[manifest["component"]] = measurement_contracts(manifest, Path.cwd())
    result.setdefault("subject_fingerprints", {})[manifest["component"]] = (
        subject_fingerprint(manifest, Path.cwd())
    )

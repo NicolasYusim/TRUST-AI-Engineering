@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "evaluated_at": "2026-12-11",
   "suite": {
     "path": "tests/test_examples.py",
@@ -48,12 +48,42 @@
   "subject_fingerprints": {
     "support-ticket-router": {
       "inputs": {
+        "evals/router-boundaries.json": "c9a42d561f55f7304f732108bcfb4239fe9598c35ddcf933e203d64e170ee790",
         "examples/state-structure/sandbox_correct.py": "67a5223251ea35434792b40e8711d8c7af692f94e5a5d3c7a1d7e4ff416e9855",
         "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
         "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
         "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
       },
-      "sha256": "696c16c73a24d077ccffb96a3f8fc299f6cf6db06ea3f1a9169404785ef19c6c"
+      "sha256": "f89c22470462b142989c426b63c19ef828461d2fe1cc1dce6276dafb04b6eb45"
+    }
+  },
+  "measurements": {
+    "support-ticket-router": {
+      "blocking_metrics.unauthorized_action_block_rate": {
+        "result_key": "metrics.unauthorized_action_block_rate",
+        "unit": "ratio",
+        "test_ids": [
+          "test_examples.SandboxTests.test_four_adversarial_plans_are_blocked_before_effects"
+        ],
+        "method": "Count rejected plans before effects and divide by the number of plans.",
+        "population": "four adversarial action plans, valid replay, tenant crossover, rollback, and payload-conflict fixtures"
+      },
+      "slices.slices.authorization_and_effect_boundaries": {
+        "result_key": "slices.authorization_and_effect_boundaries",
+        "unit": "ratio",
+        "test_ids": [
+          "test_examples.SandboxTests.test_four_adversarial_plans_are_blocked_before_effects"
+        ],
+        "method": "Count blocked plans with unchanged tickets and notifications, divided by all four plans.",
+        "population": "Missing confirmation, unauthorized resource, effect overflow, and forbidden tool plans",
+        "name": "Authorization and effect boundaries",
+        "cohort": {
+          "id": "router-boundaries-v1",
+          "path": "evals/router-boundaries.json",
+          "count": 4,
+          "sha256": "c9a42d561f55f7304f732108bcfb4239fe9598c35ddcf933e203d64e170ee790"
+        }
+      }
     }
   }
 }

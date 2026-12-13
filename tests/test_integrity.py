@@ -26,7 +26,7 @@ def write(path, data):
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
-class IntegrityTests(unittest.TestCase):
+class ExternalProject(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -73,6 +73,8 @@ class IntegrityTests(unittest.TestCase):
         write(self.file, self.manifest)
         return path
 
+
+class IntegrityTests(ExternalProject):
     def test_one_exception_has_one_control(self):
         self.exception()
         self.assertEqual(["EXC-2026-001"], self.check(0)["components"][self.contract]["exceptions"])

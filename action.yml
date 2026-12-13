@@ -6,6 +6,12 @@ inputs:
     description: Generate a SARIF file alongside the JSON decision.
     required: false
     default: 'false'
+  require-inventory:
+    description: Require a reviewed .trust/inventory.json file.
+    default: 'false'
+  require-measurements:
+    description: Require result 1.2 measurement contracts.
+    default: 'false'
   require-run:
     description: One component:profile=run-id requirement per line.
     required: false
@@ -24,6 +30,8 @@ runs:
       shell: bash
       env:
         TRUST_SARIF: ${{ inputs.sarif }}
+        TRUST_REQUIRE_INVENTORY: ${{ inputs.require-inventory }}
+        TRUST_REQUIRE_MEASUREMENTS: ${{ inputs.require-measurements }}
         TRUST_REQUIRE_RUN: ${{ inputs.require-run }}
       run: |
         set -euo pipefail
@@ -37,6 +45,16 @@ runs:
             ;;
           false) ;;
           *) echo "sarif must be true or false" >&2; exit 2 ;;
+        esac
+        case "$TRUST_REQUIRE_INVENTORY" in
+          true) args+=(--require-inventory) ;;
+          false) ;;
+          *) echo "require-inventory must be true or false" >&2; exit 2 ;;
+        esac
+        case "$TRUST_REQUIRE_MEASUREMENTS" in
+          true) args+=(--require-measurements) ;;
+          false) ;;
+          *) echo "require-measurements must be true or false" >&2; exit 2 ;;
         esac
         while IFS= read -r requirement; do
           if [[ -n "$requirement" ]]; then

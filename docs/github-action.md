@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: '3.13'
       # Install your project and test dependencies here.
-      - uses: NicolasYusim/TRUST-AI-Engineering@v0.2.4
+      - uses: NicolasYusim/TRUST-AI-Engineering@v0.2.5
         id: trust
         with:
           sarif: 'true'
@@ -32,6 +32,10 @@ jobs:
 ```
 
 The action runs `trust check` at the checkout root. It returns the CLI exit status and adds counts to the job summary. JSON is always requested. Setting `sarif` to `'true'` also produces a SARIF file. The last step above saves both files, including failed decisions. Remove that step to keep reports on the runner. Uploading alerts to Code Scanning is a separate step with its own permissions. See the [reference workflow](../.github/workflows/ci.yml).
+
+## Pin components and measurement contracts
+
+After [migrating the results and reviewing the inventory](verification.md), set `require-inventory: 'true'` and `require-measurements: 'true'` under `with`. Both inputs default to `'false'`. The first requires the inventory file even if a change removes it. The second rejects legacy results missing measurement contracts.
 
 ## Require specific evaluation records
 

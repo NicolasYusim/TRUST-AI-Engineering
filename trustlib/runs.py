@@ -5,7 +5,6 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
-import math
 import os
 import re
 import shutil
@@ -19,7 +18,9 @@ from .evidence import subject_paths
 from .framework import COMPARATORS, _load_repository_specs, _run_adapter, _verify_exceptions, lint_manifest
 from .schema import load_json_yaml, repository_file, sha256_file, strict_json, validate_schema
 from .reporting import runner_detail
-from .policy import installed_specs_root
+from .policy import installed_specs_root, spec_root
+from .protocol import gate_results, profile_contract
+from .workspace import run_warning
 
 
 def digest(value):
@@ -71,35 +72,7 @@ def specification(root, manifest_path, profile_name=None):
     profile = generation["profiles"].get(name)
     if not profile:
         raise ValueError(f"unknown evaluation profile: {name}")
-    protocol = load_json_yaml(local_file(root, profile["protocol"]), root)
-    if not isinstance(protocol, dict):
-        raise ValueError("evaluation protocol must be an object")
-    suite = manifest["evaluation"]["suite"]
-    dataset = protocol.get("suite_path", suite["path"])
-    command = protocol.get("command", suite["command"])
-    tests = protocol.get("test_ids", suite["test_ids"])
-    if (not isinstance(command, list) or not all(isinstance(s, str) for s in command)
-            or command[:3] not in (["python3", "-m", "unittest"], ["python3", "-m", "pytest"]) or "-c" in command):
-        raise ValueError("protocol requires a supported test runner")
-    if not isinstance(tests, list) or not tests or not all(isinstance(t, str) and t for t in tests) or len(set(tests)) != len(tests):
-        raise ValueError("protocol requires unique test IDs")
-    inputs = protocol.get("inputs", [])
-    if not isinstance(inputs, list) or not all(isinstance(s, str) for s in inputs):
-        raise ValueError("protocol inputs must be relative file paths")
-    default_gates = {}
-    for metric in [*manifest["evaluation"]["blocking_metrics"].values(), *manifest["evaluation"]["slices"]]:
-        key = metric["result_key"]
-        gate = {"comparator": metric["comparator"], "threshold": metric["threshold"]}
-        if key in default_gates and gate != default_gates[key] and "gates" not in protocol:
-            raise ValueError(f"declare distinct protocol result keys for differing thresholds on {key}")
-        default_gates[key] = gate
-    gates = protocol.get("gates", default_gates)
-    if not isinstance(gates, dict) or not gates:
-        raise ValueError("protocol requires blocking metrics")
-    for key, gate in gates.items():
-        if (not isinstance(gate, dict) or gate.get("comparator") not in COMPARATORS
-                or type(gate.get("threshold")) not in (float, int) or not math.isfinite(gate["threshold"])):
-            raise ValueError(f"invalid predeclared gate: {key}")
+    protocol, dataset, command, tests, inputs, gates = profile_contract(root, manifest["evaluation"], name)
     files = subject_paths(manifest) | {profile["producer"], profile["protocol"], dataset, *inputs}
     policy_dir = ".trust/" if (root / ".trust/config.json").is_file() else ""
     files.add(policy_dir + "policies/risk-tiers.yaml")
@@ -116,12 +89,12 @@ def decision(spec, evidence, outcomes):
     if not isinstance(evidence, dict) or not isinstance(evidence.get("values"), dict):
         raise ValueError("producer did not report a metrics mapping")
     failed = []
-    for key, gate in spec["gates"].items():
-        actual = evidence["values"].get(key)
-        if type(actual) not in (int, float) or not math.isfinite(actual):
-            raise ValueError(f"missing or invalid observation: {key}")
-        if not COMPARATORS[gate["comparator"]](actual, gate["threshold"]):
-            failed.append(f"{key}: {actual} does not satisfy {gate['comparator']} {gate['threshold']}")
+    for key, result in gate_results(spec, evidence).items():
+        actual = result["actual"]
+        if actual != result["reported"]:
+            failed.append(f"{key}: reported value differs from {result['scorer']} score")
+        if not COMPARATORS[result["comparator"]](actual, result["threshold"]):
+            failed.append(f"{key}: {actual} does not satisfy {result['comparator']} {result['threshold']}")
     for test in spec["test_ids"]:
         if outcomes.get(test) != "passed":
             failed.append(f"{test}: {outcomes.get(test, 'missing')}")
@@ -134,13 +107,35 @@ def finish(record):
     return record
 
 
+def approval_digest(root, manifest_path):
+    """Keep mutable exception approvals separate from the measured model inputs."""
+    manifest = load_json_yaml(local_file(root, manifest_path), root)
+    approvals = {}
+    for key in manifest["exceptions"]:
+        path = spec_root(root) / "exceptions" / f"{key}.yaml"
+        entry = load_json_yaml(path, root)
+        approvals[key] = {"record": sha256_file(path),
+                          "evidence": {f: sha256_file(local_file(root, f)) for f in entry["evidence"]}}
+    return digest(approvals) if approvals else None
+
+
+def warn_before_saving(root):
+    warning = run_warning(root)
+    if warning:
+        print("Warning: " + warning, file=sys.stderr)
+
+
 def generate(root, manifest_path, name=None):
     spec = specification(root, manifest_path, name)
+    approval = approval_digest(root, manifest_path)
+    warn_before_saving(root)
     run_id = str(uuid.uuid4())
     directory = root / ".trust/runs" / run_id
     directory.mkdir(parents=True, exist_ok=False)
     record = {"schema_version": "1.0", "run_id": run_id, "started_at": dt.datetime.now(dt.timezone.utc).isoformat(),
               "status": "incomplete", "spec": spec}
+    if approval:
+        record["approval_digest"] = approval
     path = directory / "run.json"
     write_json(path, record)  # Durable even after abrupt termination.
     try:
@@ -180,6 +175,8 @@ def generate(root, manifest_path, name=None):
                 raise ValueError("inputs or observations changed during evaluation")
             if errors and not outcomes:
                 raise ValueError("evaluation runner did not complete: " + "; ".join(errors))
+            if approval_digest(root, manifest_path) != approval:
+                raise ValueError("exception approval changed during evaluation")
             failures = decision(spec, evidence, outcomes) + errors
             record.update(evidence=evidence, outcomes=outcomes, runner_errors=errors, failures=failures,
                           status="failed" if failures else "passed")
@@ -225,7 +222,12 @@ def _validate_completed(record):
                          for k in ("started_at", "finished_at"))
         if not start.tzinfo or not finish.tzinfo or finish < start or finish > dt.datetime.now(dt.timezone.utc):
             raise ValueError
-    except (TypeError, AttributeError, ValueError):
+        if "reviewed_from" in record or "reviewed_at" in record:
+            reviewed = dt.datetime.fromisoformat(record["reviewed_at"].replace("Z", "+00:00"))
+            if (not RUN_ID.fullmatch(record["reviewed_from"]) or not record.get("approval_digest")
+                    or not finish <= reviewed <= dt.datetime.now(dt.timezone.utc)):
+                raise ValueError
+    except (TypeError, AttributeError, ValueError, KeyError):
         raise ValueError("invalid evaluation run timestamps") from None
     if not all(key.strip() for key in (*record["outcomes"], *record["evidence"]["values"])):
         raise ValueError("empty test or observation name")
@@ -244,7 +246,7 @@ def read_run(root, run_id):
     return record
 
 
-def verify_run(root, manifest_path, run_id, *, expected_profile=None):
+def _verify_measurement(root, manifest_path, run_id, expected_profile=None):
     record = read_run(root, run_id)
     profile = record["spec"].get("profile_name")
     if not isinstance(profile, str) or not profile:
@@ -262,3 +264,31 @@ def verify_run(root, manifest_path, run_id, *, expected_profile=None):
     if record["status"] != ("failed" if failures else "passed") or failures != record["failures"]:
         raise ValueError("recorded decision differs from verified evidence")
     return record
+
+
+def verify_run(root, manifest_path, run_id, *, expected_profile=None):
+    record = _verify_measurement(root, manifest_path, run_id, expected_profile)
+    current = approval_digest(root, manifest_path)
+    if current != record.get("approval_digest"):
+        raise ValueError("exception approval changed or is unrecorded. Review with trust eval review")
+    return record
+
+
+def review(root, manifest_path, run_id):
+    """Reissue a verified measurement under explicitly reviewed current approvals."""
+    current = approval_digest(root, manifest_path)
+    record = _verify_measurement(root, manifest_path, run_id)
+    if not current or current == record.get("approval_digest") or record["status"] != "passed":
+        raise ValueError("review requires a passing measurement and a changed exception approval")
+    if current != approval_digest(root, manifest_path):
+        raise ValueError("exception approval changed during review")
+    renewed = {k: v for k, v in record.items() if k != "sha256"}
+    renewed.update(run_id=str(uuid.uuid4()), approval_digest=current, reviewed_from=run_id,
+                   reviewed_at=dt.datetime.now(dt.timezone.utc).isoformat())
+    renewed["sha256"] = digest(renewed)
+    _validate_completed(renewed)
+    warn_before_saving(root)
+    folder = root / ".trust/runs" / renewed["run_id"]
+    folder.mkdir(parents=True, exist_ok=False)
+    write_json(folder / "run.json", renewed)
+    return renewed

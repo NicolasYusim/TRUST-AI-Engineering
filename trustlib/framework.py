@@ -3,7 +3,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
-import operator
 import os
 import re
 import subprocess
@@ -14,8 +13,10 @@ from pathlib import Path
 from typing import Any
 
 from .reporting import Finding, runner_detail
-from .policy import SPEC_FILES, check_config, load_policy, spec_root, validate_policy
-from .evidence import fingerprint_errors, subject_fingerprint, subject_paths
+from .policy import SPEC_FILES, check_config, load_policy, spec_root, validate_policy, same_setting
+from .evidence import control_tests, fingerprint_errors, measurement_contracts, subject_fingerprint, subject_paths
+from .protocol import COMPARATORS, profile_contract
+from .workspace import check_inventory
 from .schema import (
     dotted_get,
     load_json_yaml,
@@ -123,14 +124,6 @@ CONTROL_DOCUMENT_PREFIXES = {
     "operations.runbook": "docs/runbooks/",
 }
 
-COMPARATORS = {
-    ">=": operator.ge,
-    ">": operator.gt,
-    "<=": operator.le,
-    "<": operator.lt,
-    "==": operator.eq,
-}
-
 
 def _load_repository_specs(
     root: Path,
@@ -188,7 +181,14 @@ def _control_semantic_errors(manifest: dict[str, Any]) -> list[str]:
         status = control.get("status")
         evidence = control.get("evidence", [])
         exception_id = control.get("exception_id")
+        if status != "enforced" and "test_ids" in control:
+            errors.append(f"$.{path}: only enforced controls can claim tests")
         if status == "enforced":
+            ids, missing = control_tests(manifest, control)
+            if set(ids) - set(manifest["evaluation"]["suite"]["test_ids"]):
+                errors.append(f"$.{path}.test_ids: control tests must be required by the suite")
+            for file in missing:
+                errors.append(f"$.{path}.evidence: {file} has no required test ID for this control")
             if not evidence:
                 errors.append(f"$.{path}: enforced control requires evidence")
             if exception_id:
@@ -362,7 +362,7 @@ def _risk_and_authority_errors(
         except KeyError:
             errors.append(f"$.{path}: policy requires {expected!r}")
             continue
-        if actual != expected:
+        if not same_setting(actual, expected):
             errors.append(
                 f"$.{path}: policy requires {expected!r}, got {actual!r}"
             )
@@ -636,12 +636,19 @@ def _evaluation_contract_errors(manifest: dict[str, Any], check_observed: bool =
                 f"{observed!r} does not satisfy {comparator_name} {threshold!r}"
             )
 
-    populations, results = set(), set()
+    populations = {_identity(suite["population"])}
+    results = {m["result_key"] for m in metrics.values()}
+    cohorts = set()
     for index, slice_metric in enumerate(evaluation.get("slices", [])):
         population = _identity(slice_metric["population"])
         result_key = slice_metric["result_key"]
         if population in populations or result_key in results:
             errors.append(f"$.evaluation.slices[{index}]: each slice needs a distinct population and result key")
+        if "cohort" in slice_metric:
+            identifier = _identity(slice_metric["cohort"]["id"])
+            if identifier in cohorts:
+                errors.append(f"$.evaluation.slices[{index}]: duplicate cohort ID")
+            cohorts.add(identifier)
         populations.add(population)
         results.add(result_key)
         if slice_metric.get("evidence") != evidence_path:
@@ -773,6 +780,12 @@ def lint_manifest(
         )
 
     semantic_errors: list[str] = []
+    for name in manifest["evaluation"].get("generation", {}).get("profiles", {}):
+        try:
+            profile_contract(root, manifest["evaluation"], name)
+        except (ValueError, OSError) as exc:
+            errors.append(Finding(f"{label}: $.evaluation.generation.profiles: {exc}",
+                                  "TRUST.GenerationInput", subject=name))
     for rule, problems in (
         ("TRUST.Control", _control_semantic_errors(manifest)),
         ("TRUST.NumericSetting", _number_setting_errors(manifest)),
@@ -823,7 +836,12 @@ def _selected_manifest_paths(
     root: Path,
 ) -> tuple[list[Path], list[str]]:
     if not paths:
-        return manifest_paths(root), []
+        files = manifest_paths(root)
+        try:
+            check_inventory(root, files)
+        except ValueError as exc:
+            return [], [str(exc)]
+        return files, []
     selected: list[Path] = []
     errors: list[str] = []
     for raw in paths:
@@ -878,7 +896,8 @@ def _artifact_result(
 
 
 def _metric_record(metric: dict) -> dict:
-    return {**{key: metric[key] for key in ("result_key", "observed", "threshold", "comparator",
+    return {"method": metric.get("method", "required_tests"),
+            **{key: metric[key] for key in ("result_key", "observed", "threshold", "comparator",
                                             "unit", "test_ids")}, "actual": None, "decision": "not_run"}
 
 
@@ -930,8 +949,27 @@ def _verify_evaluation(
     if artifact is not None:
         errors.extend(fingerprint_errors(artifact, manifest["component"], fingerprint,
                                          f"{label}: {suite['evidence']}"))
+        version = artifact.get("schema_version")
+        bound = version == "1.2"
+        if record is not None:
+            record["measurement_binding"] = "unverified" if bound else "legacy"
+        if bound:
+            try:
+                expected = measurement_contracts(manifest, root)
+                saved = artifact.get("measurements", {})
+                if not isinstance(saved, dict) or not same_setting(saved.get(manifest["component"]), expected):
+                    raise ValueError("metric or slice definition differs from saved measurements")
+                if record is not None:
+                    record["measurement_binding"] = "verified"
+                    for item in record["slices"]:
+                        item["cohort"] = expected["slices." + item["result_key"]]["cohort"]
+            except ValueError as exc:
+                errors.append(Finding(f"{label}: $.evaluation: {exc}", "TRUST.MeasurementContract"))
+        elif (version != "1.1" or "measurements" in artifact
+              or any("method" in m or "cohort" in m for m in
+                     [*evaluation["blocking_metrics"].values(), *evaluation["slices"]])):
+            errors.append(f"{label}: expected a 1.2 result with measurement contracts")
         expected_metadata = {
-            "schema_version": "1.1",
             "evaluated_at": suite["evaluated_at"],
             "population": suite["population"],
             "command": suite["command"],
@@ -999,6 +1037,9 @@ def _verify_evaluation(
                     f"{label}: {field}: evidence {result!r} does not satisfy "
                     f"{metric['comparator']} {metric['threshold']!r}",
                     "TRUST.MetricThreshold", field + ".threshold", metric["threshold"], result))
+            elif not COMPARATORS[metric["comparator"]](metric["observed"], metric["threshold"]):
+                errors.append(Finding(f"{label}: {field}: declared value does not satisfy threshold",
+                                      "TRUST.MetricThreshold", field + ".threshold", metric["threshold"], metric["observed"]))
             if summary is not None:
                 summary.update(actual=result, decision="passed" if len(errors) == before else "failed")
 
@@ -1172,10 +1213,6 @@ def _verify_contract(
 ) -> tuple[list[str], tuple[str, ...] | None]:
     errors: list[str] = []
     errors.extend(Finding(e, "TRUST.ControlEvidence") for e in _verify_control_evidence(manifest, root, label))
-    for profile in manifest["evaluation"].get("generation", {}).get("profiles", {}).values():
-        for field in ("producer", "protocol"):
-            _, path_errors = _path_errors(root, profile[field], f"{label}: $.evaluation.generation.{field}")
-            errors.extend(Finding(e, "TRUST.GenerationInput") for e in path_errors)
     try:
         fingerprint = subject_fingerprint(manifest, root)
     except (ValueError, OSError) as exc:
@@ -1259,6 +1296,10 @@ def verify_components(
     inventory = manifest_paths(root)
     specs = spec_root(root)
     shared = [specs / name for name in SPEC_FILES]
+    pin = root / ".trust/inventory.json"
+    pinned = pin.is_file()
+    if pinned:
+        shared.append(pin)
     if specs != root:
         shared.append(root / ".trust/config.json")
     commands: dict[tuple[str, ...], dict[Path, list[str]]] = {}
@@ -1271,9 +1312,9 @@ def verify_components(
                               "subject_fingerprint": None, "required_tests": {}, "metrics": {}}
         if not skip_lint:
             errors.extend(
-                lint_manifest(path, schema, policy, root=root, exception_schema=exception_schema)
+                lint_manifest(path, schema, policy, root=root, exception_schema=exception_schema, check_observed=False)
             )
-        if errors:
+        if errors and (records is None or any(getattr(e, "rule", None) == "TRUST.Schema" for e in errors)):
             continue
         try:
             manifest = load_json_yaml(path, root)
@@ -1282,13 +1323,19 @@ def verify_components(
                 records[label] = {
                     "component": manifest["component"], "manifest": label, "evidence": suite["evidence"],
                     "required_tests": {test: "not_run" for test in suite["test_ids"]},
-                    "subject_fingerprint": subject_fingerprint(manifest, root)["sha256"],
+                    "subject_fingerprint": None,
+                    "control_tests": {key: control_tests(manifest, c)[0] for key, c in _control_entries(manifest)
+                                      if c["status"] == "enforced"},
                     "population": suite["population"],
                     "metrics": {key: _metric_record(m) for key, m in manifest["evaluation"]["blocking_metrics"].items()},
                     "slices": [dict(_metric_record(m), name=m["name"], population=m["population"])
                                for m in manifest["evaluation"]["slices"]],
                     "exceptions": manifest["exceptions"], "policy_version": policy["schema_version"],
                 }
+            if errors:
+                continue
+            if records is not None:
+                records[label]["subject_fingerprint"] = subject_fingerprint(manifest, root)["sha256"]
             if execute_commands:
                 inputs = _saved_paths(manifest) | subject_paths(manifest)
                 inputs.update(relative_label(file, root) for file in [path, *shared])
@@ -1304,8 +1351,9 @@ def verify_components(
                     records[label]["evidence_sha256"] = snapshots[suite["evidence"]]
             contract_errors, command = _verify_contract(
                 manifest, policy, root, label, records[label] if records is not None else None)
-        except (ValueError, OSError) as exc:
-            errors.append(f"{label}: {exc}")
+        except (ValueError, OSError, KeyError, TypeError, AttributeError) as exc:
+            if not errors:
+                errors.append(f"{label}: {exc}" if isinstance(exc, ValueError) else f"{label}: invalid input")
             continue
         errors.extend(contract_errors)
         if command and not errors:
@@ -1328,7 +1376,7 @@ def verify_components(
                                                   "TRUST.RequiredTest", "$.evaluation.suite.test_ids", "passed", status, test_id))
 
     # A later suite may touch an earlier component's saved result.
-    if manifest_paths(root) != inventory or spec_root(root) != specs:
+    if manifest_paths(root) != inventory or spec_root(root) != specs or pin.is_file() != pinned:
         for path in findings:
             findings[path].append(Finding(f"{relative_label(path, root)}: component inventory changed during evaluation",
                                           "TRUST.InventoryChanged"))

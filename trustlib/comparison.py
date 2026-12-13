@@ -3,6 +3,7 @@
 import math
 from statistics import NormalDist
 
+from .protocol import gate_results
 from .runs import read_run, verify_run
 
 
@@ -53,6 +54,7 @@ def summarize(record):
         usage = {key: sum(row[key] for row in usage_rows) for key in sorted(fields)
                  if all(type(row[key]) is int for row in usage_rows)}
     return {"run_id": record["run_id"], "configuration": record["spec"]["profile"],
+            "gates": gate_results(record["spec"], evidence),
             "adapter": evidence.get("adapter"), "reported_usage": usage,
             "decision": record["status"], "cases": len(rows), "correct": correct, "accuracy": correct/len(rows),
             "accuracy_wilson_95": wilson(correct, len(rows)), "review_required": len(review),

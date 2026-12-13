@@ -16,6 +16,8 @@ The component report keys `metrics` by manifest ID, including when two metrics s
 
 By default the CLI omits raw producer and runner diagnostics. On a trusted workstation add `--verbose` to `add`, `check`, `verify`, `coverage`, `eval run` or `runtime demo` to inspect subprocess errors. Keep verbose logs private. Producers still control their structured output. Inspect predictions, configurations, protocols and test IDs before sharing any records. `trust init` adds `/runs/` to `.trust/.gitignore`. Git ignore rules have no effect on previously tracked files or on an archive of the entire directory.
 
+The [verification guide](verification.md) covers metric scorers, exception renewals and control outcomes. Both reports are staged before delivery. If delivery fails, the CLI exits with status 2 and attempts to publish a failed decision to each writable report destination. Always check the exit status and shared ID. Separate files cannot be committed atomically as a pair.
+
 ## Choose the Python environment
 
 | Task | Command |

@@ -151,4 +151,4 @@ def check_output_target(path, kind):
             return
     except (ValueError, OSError, IndexError, TypeError, KeyError):
         pass
-    raise ValueError(f"choose a new report path or an existing T.R.U.S.T. {kind} report: {path}")
+    raise ValueError(f"choose a new report path or an existing T.R.U.S.T. {kind} report")

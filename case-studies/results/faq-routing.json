@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "evaluated_at": "2026-12-11",
   "suite": {
     "path": "tests/test_examples.py",
@@ -45,6 +45,19 @@
         "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
       },
       "sha256": "f85f60ee86a9dd6874db0af2112722e51971d5496a6995b1d93d8ebf6f53d3ca"
+    }
+  },
+  "measurements": {
+    "faq-answerer": {
+      "blocking_metrics.generator_call_reduction": {
+        "result_key": "metrics.generator_call_reduction",
+        "unit": "ratio",
+        "test_ids": [
+          "test_examples.UtilityTests.test_measured_reference_sequence"
+        ],
+        "method": "required_tests",
+        "population": "ten synthetic FAQ queries plus cache-isolation and reference-token-bound fixtures"
+      }
     }
   }
 }

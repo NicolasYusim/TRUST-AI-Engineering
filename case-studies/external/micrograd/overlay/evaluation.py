@@ -30,7 +30,7 @@ def measure():
 
 
 def record():
-    from trustlib.evidence import subject_fingerprint
+    from trustlib.evidence import measurement_contracts, subject_fingerprint
     from trustlib.schema import sha256_file
 
     root = Path.cwd()
@@ -49,7 +49,8 @@ def record():
         "population": POPULATION, "evaluated_at": today,
     }
     result = {
-        "schema_version": "1.1",
+        "schema_version": "1.2",
+        "measurements": {"classifier": measurement_contracts(manifest, root)},
         "suite": {key: suite[key] for key in ("path", "sha256")},
         **{key: suite[key] for key in ("command", "evaluated_at", "test_ids")},
         "population": POPULATION,

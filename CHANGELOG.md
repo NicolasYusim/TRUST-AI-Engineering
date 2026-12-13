@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [0.2.5] - 2026-12-13
+
+- Bind result 1.2 to metric definitions and slice membership. Older 1.1 evidence remains readable. Use `--require-measurements` to require the new format.
+- Recompute classification and review scores from case rows. Include verified scores in comparisons and required-run reports.
+- Link executable controls to required test outcomes. Select test files with repeatable `trust add --tests`.
+- Inspect projects with `trust doctor`, pin component IDs with `trust inventory` and enforce the inventory in CI. Check profiles during lint and recognize CRLF copies of the standard policy.
+- Stage JSON and SARIF before announcing success. Preserve measurements and thresholds when a gate fails.
+- Track exception approvals separately and support explicit offline review. Warn before writing raw runs that may be visible to Git.
+- Reject stale SQLite permits when another transfer has changed the ticket. See the [upgrade guide](docs/migration-0.2.md).
+
 ## [0.2.4] - 2026-12-13
 
 - Reject shared exception IDs, placeholder owners and reviewers, duplicate JSON keys, future evaluations and repeated slice populations or result keys. Compare each measured result directly with its threshold.

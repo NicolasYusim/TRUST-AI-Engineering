@@ -27,6 +27,8 @@ jobs:
         uses: ./
         with:
           sarif: 'true'
+          require-inventory: 'true'
+          require-measurements: 'true'
           require-run: |
             support-ticket-triage:sol=0d989a7b-da5b-45bb-afde-03b55627365a
             support-ticket-triage:astra=9a53c912-6583-4880-b6bb-a5ad3ba0d9fc

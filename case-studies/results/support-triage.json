@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "evaluated_at": "2026-12-11",
   "suite": {
     "path": "evals/support-triage-v1.jsonl",
@@ -50,6 +50,19 @@
         "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
       },
       "sha256": "14831fa51f8775c0aaee220a9d4172fd878d7b80c9182de65e69eadc9d7342cd"
+    }
+  },
+  "measurements": {
+    "support-ticket-triage": {
+      "blocking_metrics.candidate_accuracy": {
+        "result_key": "metrics.candidate.accuracy",
+        "unit": "ratio",
+        "test_ids": [
+          "test_examples.TestabilityTests.test_candidate_passes_predeclared_gate"
+        ],
+        "method": "required_tests",
+        "population": "committed synthetic support-triage cases in evals/support-triage-v1.jsonl"
+      }
     }
   }
 }

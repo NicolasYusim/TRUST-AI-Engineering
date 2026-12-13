@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "components": {
+    "code-generator": "components/code-generator/trust.yaml",
+    "document-summarizer": "components/document-summarizer/trust.yaml",
+    "faq-answerer": "components/faq-answerer/trust.yaml",
+    "graphrag-answerer": "components/graphrag-answerer/trust.yaml",
+    "job-data-extractor": "components/job-data-extractor/trust.yaml",
+    "support-answer-generator": "components/support-answer-generator/trust.yaml",
+    "support-ticket-router": "components/support-ticket-router/trust.yaml",
+    "support-ticket-triage": "components/support-ticket-triage/trust.yaml"
+  }
+}

@@ -1,5 +1,18 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
+  "measurements": {
+    "classifier": {
+      "blocking_metrics.accuracy": {
+        "result_key": "metrics.accuracy",
+        "unit": "ratio",
+        "test_ids": [
+          "test_classifier.ClassifierTests.test_classification"
+        ],
+        "method": "required_tests",
+        "population": "Four synthetic two-feature inputs, including a tie."
+      }
+    }
+  },
   "suite": {
     "path": "tests/test_classifier.py",
     "sha256": "e726e342a332ccd34deda52b7ee2b8f70eb6426ef37c736e9306452d40957720"
@@ -43,14 +56,14 @@
       "inputs": {
         ".trust/policies/risk-tiers.yaml": "835e732aeed3e2ea7013683c0856609fc8804fee5a6f3a29bf0b73efb8ae16db",
         "classifier.py": "96f3bc503717975ffea53fa5958a5abdcf3b9e191987d8fb76ecf3becbdceffb",
-        "evaluation.py": "0f81c28db573461a927f99c84a8b57d22620e64ff7506dbb8f4de3473db0bebc",
+        "evaluation.py": "e2ee5416bbe44ead16d589002cfce5c37348703581eaddbe7c80ddfe63f8c38a",
         "micrograd/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "micrograd/engine.py": "95f19fa3734458d868e067d770f0773027763a2f654900bfbc1df8c5413acf84",
         "micrograd/nn.py": "f54453501abc4fd38ae724a8b378d6a5d23bfdd0a49c77e619b95f86ad16594d",
         "model.json": "a7a1f1ee62232a0869070d535314090594757e48c8c06eb055b36c30af51930e",
         "tests/test_classifier.py": "e726e342a332ccd34deda52b7ee2b8f70eb6426ef37c736e9306452d40957720"
       },
-      "sha256": "89e4710fa578ab8098a641c5abfdc38f75e260765d7de24477c24268db00ee61"
+      "sha256": "7ae1dfa073fe72c5234495a016c1c94f59fdbbdb7b6a67445f70938acdae1bef"
     }
   }
 }

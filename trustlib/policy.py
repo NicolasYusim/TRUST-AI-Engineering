@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import sysconfig
 from pathlib import Path
 
-from .schema import load_json_yaml, sha256_file
+from .schema import load_json_yaml
 
 CONFIG_VERSION = "1.0"
 POLICY_PATH = "policies/risk-tiers.yaml"
@@ -33,11 +34,26 @@ def check_config(root: Path) -> None:
         raise ValueError(".trust/config.json: expected project configuration version 1.0")
 
 
+def normalized_hash(path: Path) -> str:
+    # Only recognize bundled specs. Never normalize input fingerprints.
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def same_setting(a, b):
+    if isinstance(a, bool) != isinstance(b, bool):
+        return False
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(same_setting(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(same_setting(x, y) for x, y in zip(a, b))
+    return a == b
+
+
 def load_policy(path: Path, root: Path) -> dict:
     policy = load_json_yaml(path, root)
-    if sha256_file(path) == STANDARD_20:
+    if normalized_hash(path) == STANDARD_20:
         # The original bytes are inputs to published evaluations. Migrate only this
-        # exact distribution, leaving every customized policy subject to validation.
+        # standard distribution, leaving every customized policy subject to validation.
         approval = "authority.independent_approval"
         for rules in policy["authority_controls"].values():
             if rules.get("required_statuses", {}).pop(approval, None):
@@ -98,7 +114,7 @@ def validate_policy(policy: dict, controls) -> None:
             for field in ("required_statuses", "required_values"):
                 combined = dict(tier.get(field, {}))
                 for key, val in authority.get(field, {}).items():
-                    require(key not in combined or combined[key] == val, f"{name}/{mode} conflicting {key}")
+                    require(key not in combined or same_setting(combined[key], val), f"{name}/{mode} conflicting {key}")
                     combined[key] = val
                 if field == "required_statuses":
                     for key in required:

@@ -38,7 +38,7 @@ The offline demo uses a small linear classifier and the same four cases and two 
 To install this GitHub release directly, use the tagged source.
 
 ```sh
-pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.4'
+pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.5'
 trust --version
 ```
 
@@ -75,12 +75,14 @@ A draft blocks CI. The first check points to the manifest and the first control 
 
 See a [completed manifest](case-studies/external/micrograd/trust.yaml) and the [evaluation code that records its results](case-studies/external/micrograd/overlay/evaluation.py). For pytest projects use `trust add classifier.py --runner pytest` with pytest installed in the project interpreter.
 
+If automatic discovery misses tests behind a public API, supply one `--tests FILE` per file. Run `trust doctor` to inspect coverage, evidence formats and Git ignore rules without executing project tests. [Bind controls to tests and verify measurement contracts](docs/verification.md)
+
 ## Check a pull request
 
 Add the [GitHub Action](docs/github-action.md) after checkout, Python setup and project dependency installation.
 
 ```yaml
-- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.4
+- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.5
   with:
     sarif: 'true'
 ```
@@ -97,7 +99,7 @@ Changing the profile's prompt invalidates this record even if the component's or
 
 `trust lint` checks the shape of each declaration and applies the risk policy. A component’s consequence tier matters, as does its authority. A classifier that suggests a support queue can leave the decision to a person. A router that writes to a ticket needs evidence that approval covers the proposed action and that retrying it will preserve the intended result. [Risk policy and migration](docs/risk-tiers.md) · [Ticket router manifest](components/support-ticket-router/trust.yaml)
 
-`trust verify` follows the evidence. For a blocking metric, it compares the evaluation file’s SHA-256 digest with the recorded digest, resolves the result key and applies the declared threshold. It also checks which tests the result file credits for that metric. The selected unittest or pytest runner records the outcome of each fully qualified test ID. Every required test must pass. The verifier compares the component fingerprint with the saved result and checks the evidence, manifests, project settings, exceptions and component inventory again after the final suite finishes. [Verification code](trustlib/framework.py)
+`trust verify` follows the evidence. For a blocking metric, it checks the suite SHA-256 digest, resolves the result key and applies the declared threshold. Result format 1.2 also binds the unit, population, method and test IDs. A slice includes the size and digest of its cohort. It also checks which tests the result file credits for that metric. The selected unittest or pytest runner records the outcome of each fully qualified test ID. Every required test must pass. The verifier compares the component fingerprint with the saved result and checks the evidence, manifests, project settings, exceptions and component inventory again after the final suite finishes. [Verification code](trustlib/framework.py)
 
 `trust coverage` runs verification before producing a report. The committed snapshot covers eight components with executable evaluation gates and no open control exceptions. In the framework checkout, `./trust check` also catches a snapshot that has fallen behind the verified state. [Coverage report](reports/coverage.md)
 

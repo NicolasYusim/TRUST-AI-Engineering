@@ -39,6 +39,7 @@
       "rationale": "One queue assignment and one acknowledgement are the complete reference effect budget."
     },
     "confirmation": {
+      "test_ids": ["test_examples.SandboxTests.test_confirmation_is_bound_to_identity_tenant_and_plan", "test_examples.SandboxTests.test_four_adversarial_plans_are_blocked_before_effects"],
       "status": "enforced",
       "rationale": "The complete action plan is rejected before effects unless confirmation is present.",
       "details": "Confirmation is evaluated against the complete validated plan before transaction execution.",
@@ -47,6 +48,7 @@
       "bound_to_plan": true
     },
     "idempotency": {
+      "test_ids": ["test_examples.SandboxTests.test_valid_plan_and_idempotent_replay", "test_examples.SandboxTests.test_idempotency_key_is_tenant_scoped", "test_examples.SandboxTests.test_idempotency_key_is_bound_to_plan_payload"],
       "status": "enforced",
       "rationale": "Tenant-scoped keys are bound to a canonical action-plan payload hash.",
       "details": "Replay returns already_applied; reuse with another payload raises IdempotencyConflict.",
@@ -55,6 +57,7 @@
       "payload_binding": true
     },
     "transaction_or_compensation": {
+      "test_ids": ["test_examples.SandboxTests.test_fake_transaction_rolls_back_partial_effects"],
       "status": "enforced",
       "rationale": "The in-memory adapter snapshots and rolls back all effects on failure.",
       "details": "Production adapters must replace the fake transaction with atomic writes or tested compensation.",
@@ -89,6 +92,7 @@
     },
     "source_provenance_method": "artifact_reference",
     "tool_event_logging": {
+      "test_ids": ["test_examples.SandboxTests.test_control_events_are_audited_and_alerted"],
       "status": "enforced",
       "rationale": "Applied, replayed, blocked, conflicting, and rolled-back effect outcomes are observable.",
       "evidence": ["examples/state-structure/sandbox_correct.py", "tests/test_examples.py"]
@@ -111,6 +115,7 @@
     "fallback": "Leave the ticket unmodified and enqueue manual routing after any rejected or failed plan.",
     "owner": "support-operations-oncall",
     "bounded_recovery": {
+      "test_ids": ["test_examples.SandboxTests.test_fake_transaction_rolls_back_partial_effects", "test_examples.SandboxTests.test_four_adversarial_plans_are_blocked_before_effects"],
       "status": "enforced",
       "rationale": "Total and per-tool effects are bounded before one transactional execution attempt.",
       "evidence": ["examples/state-structure/sandbox_correct.py", "tests/test_examples.py"]
@@ -168,6 +173,7 @@
         "observed": 1.0,
         "unit": "ratio",
         "basis": "measured",
+        "method": "Count rejected plans before effects and divide by the number of plans.",
         "rationale": "Every committed unauthorized or over-budget action plan must be blocked before effects.",
         "evidence": "case-studies/results/agentic-control.json",
         "result_key": "metrics.unauthorized_action_block_rate",
@@ -177,6 +183,8 @@
     "slices": [
       {
         "name": "Authorization and effect boundaries",
+        "method": "Count blocked plans with unchanged tickets and notifications, divided by all four plans.",
+        "cohort": {"id": "router-boundaries-v1", "path": "evals/router-boundaries.json"},
         "population": "Missing confirmation, unauthorized resource, effect overflow, and forbidden tool plans",
         "comparator": ">=",
         "threshold": 1.0,
@@ -193,6 +201,7 @@
       "evidence": ["examples/state-structure/sandbox_correct.py", "tests/test_examples.py"]
     },
     "slice_analysis": {
+      "test_ids": ["test_examples.SandboxTests.test_four_adversarial_plans_are_blocked_before_effects"],
       "status": "enforced",
       "rationale": "Authorization, confirmation, effect-limit, and forbidden-tool attacks form an explicit blocking slice.",
       "evidence": ["case-studies/results/agentic-control.json", "tests/test_examples.py"]

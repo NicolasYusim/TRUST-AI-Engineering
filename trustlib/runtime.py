@@ -50,6 +50,11 @@ class TicketRuntime:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript(SCHEMA)
+        # Migrate old stores once under the same lock used for grants and writes.
+        with self.transaction():
+            for table, field in (("tickets", "revision"), ("permits", "ticket_revision")):
+                if field not in {row["name"] for row in self.db.execute(f"PRAGMA table_info({table})")}:
+                    self.db.execute(f"ALTER TABLE {table} ADD COLUMN {field} INTEGER NOT NULL DEFAULT 0")
 
     def close(self):
         self.db.close()
@@ -69,7 +74,7 @@ class TicketRuntime:
                         (dt.datetime.now(dt.timezone.utc).isoformat(), event, object_id, detail))
 
     def add_ticket(self, tenant, ticket, queue):
-        self.db.execute("INSERT INTO tickets VALUES (?,?,?)", (tenant, ticket, queue))
+        self.db.execute("INSERT INTO tickets(tenant,ticket,queue) VALUES (?,?,?)", (tenant, ticket, queue))
 
     def grant(self, actor, tenant, queue, manifest, profile):
         with self.transaction():
@@ -132,8 +137,11 @@ class TicketRuntime:
         with self.transaction():
             version = self._authorize(revision, actor, tenant, ticket, queue)
             permit = str(uuid.uuid4())
-            self.db.execute("INSERT INTO permits(id,claim,actor,tenant,ticket,queue,grant_version,expires) VALUES (?,?,?,?,?,?,?,?)",
-                            (permit, revision, actor, tenant, ticket, queue, version, time.time()+ttl_seconds))
+            ticket_revision = self.db.execute("SELECT revision FROM tickets WHERE tenant=? AND ticket=?",
+                                              (tenant, ticket)).fetchone()[0]
+            self.db.execute("INSERT INTO permits(id,claim,actor,tenant,ticket,queue,grant_version,expires,ticket_revision) "
+                            "VALUES (?,?,?,?,?,?,?,?,?)",
+                            (permit, revision, actor, tenant, ticket, queue, version, time.time()+ttl_seconds, ticket_revision))
             self._log("permit_issued", permit, revision)
         return permit
 
@@ -168,7 +176,11 @@ class TicketRuntime:
                     raise Denied("permit references a superseded grant")
                 if row["consumed"] or row["expires"] <= time.time():
                     raise Denied("permit expired or consumed")
-                self.db.execute("UPDATE tickets SET queue=? WHERE tenant=? AND ticket=?", (queue, tenant, ticket))
+                changed = self.db.execute("UPDATE tickets SET queue=?,revision=revision+1 "
+                                          "WHERE tenant=? AND ticket=? AND revision=?",
+                                          (queue, tenant, ticket, row["ticket_revision"]))
+                if not changed.rowcount:
+                    raise Denied("ticket changed since permit issuance")
                 self.db.execute("UPDATE permits SET consumed=1 WHERE id=?", (permit,))
                 self.db.execute("INSERT INTO operations VALUES (?,?,?,?,?,?)", (actor, tenant, key, permit, ticket, queue))
                 self._log("ticket_routed", permit, key)

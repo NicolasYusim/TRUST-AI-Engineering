@@ -6,6 +6,9 @@
   "required": ["schema_version", "run_id", "started_at", "finished_at", "status", "spec", "evidence", "outcomes", "runner_errors", "failures", "sha256"],
   "properties": {
     "schema_version": {"const": "1.0"},
+    "approval_digest": {"$ref": "#/$defs/digest"},
+    "reviewed_from": {"$ref": "#/$defs/name"},
+    "reviewed_at": {"$ref": "#/$defs/timestamp"},
     "run_id": {"type": "string", "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"},
     "started_at": {"$ref": "#/$defs/timestamp"},
     "finished_at": {"$ref": "#/$defs/timestamp"},
@@ -33,7 +36,8 @@
             "type": "object", "required": ["comparator", "threshold"],
             "properties": {
               "comparator": {"enum": [">=", ">", "<=", "<", "=="]},
-              "threshold": {"type": "number"}
+              "threshold": {"type": "number"},
+              "scorer": {"enum": ["accuracy", "exact_match", "unsafe_route_rate", "review_rate", "producer"]}
             }
           }
         }
