@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from . import __version__
+from .privacy import PRIVATE_KEY, redact
 
 
 VERBOSE = ContextVar("trust_verbose", default=False)
@@ -105,13 +106,15 @@ def portable_report(report, root):
 
     def clean(value):
         if isinstance(value, str):
+            value = redact(value)
             for prefix, label in replacements.items():
                 value = value.replace(prefix, label)
             return value
         if isinstance(value, list):
             return [clean(item) for item in value]
         if isinstance(value, dict):
-            return {clean(key): clean(item) for key, item in value.items()}
+            return {clean(key): "redacted" if isinstance(item, str) and PRIVATE_KEY.fullmatch(key) else clean(item)
+                    for key, item in value.items()}
         return value
 
     return clean(report)

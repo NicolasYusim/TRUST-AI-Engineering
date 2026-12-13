@@ -35,8 +35,8 @@ if __name__ == "__main__":
     if set(Path("dist").iterdir()) != {source, wheel}:
         raise ValueError("expected exactly the wheel and source distribution for the release tag")
     with tarfile.open(source) as archive:
-        if f"{stem}/schema/run.schema.json" not in archive.getnames():
-            raise ValueError("missing completed-run schema in source archive")
+        if not all(f"{stem}/schema/{name}.schema.json" in archive.getnames() for name in ("run", "protocol")):
+            raise ValueError("missing run or protocol schema in source archive")
         if f"{stem}/PKG-INFO" not in archive.getnames():
             raise ValueError("missing source metadata")
         for entry in archive:
@@ -44,8 +44,9 @@ if __name__ == "__main__":
                 raise ValueError("source archive contains ownership metadata or a special file")
             inspect_entry(entry.name, archive.extractfile(entry).read() if entry.isfile() else b"", version)
     with zipfile.ZipFile(wheel) as archive:
-        if not any(name.endswith("/share/trust-ai-engineering/schema/run.schema.json") for name in archive.namelist()):
-            raise ValueError("missing completed-run schema in wheel")
+        if not all(any(path.endswith(f"/share/trust-ai-engineering/schema/{name}.schema.json")
+                       for path in archive.namelist()) for name in ("run", "protocol")):
+            raise ValueError("missing run or protocol schema in wheel")
         if f"{stem}.dist-info/METADATA" not in archive.namelist():
             raise ValueError("missing wheel metadata")
         for name in archive.namelist():

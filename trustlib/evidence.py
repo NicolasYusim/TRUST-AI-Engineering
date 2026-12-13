@@ -52,12 +52,26 @@ def fingerprint_errors(artifact: dict, component: str, current: dict, label: str
     return []
 
 
+def check_measurements(manifest, seen):
+    """A result can have several acceptance thresholds, but only one meaning."""
+    evaluation = manifest["evaluation"]
+    suite = evaluation["suite"]
+    for metric in [*evaluation["blocking_metrics"].values(), *evaluation["slices"]]:
+        identity = (Path(suite["evidence"]), metric["result_key"])
+        definition = (metric["unit"], metric.get("method", "required_tests"),
+                      metric.get("population", suite["population"]), metric["test_ids"],
+                      suite["path"], metric["observed"], metric.get("cohort"))
+        if seen.setdefault(identity, definition) != definition:
+            raise ValueError(f"shared result_key {identity[1]} has inconsistent measurement definitions")
+
+
 def measurement_contracts(manifest: dict, root: Path) -> dict:
     """Capture the meaning of each saved measurement at evaluation time."""
     from .schema import strict_json
 
     evaluation = manifest["evaluation"]
     suite = evaluation["suite"]
+    check_measurements(manifest, {})
     contracts = {}
     seen = set()
     metrics = [(f"blocking_metrics.{key}", item) for key, item in evaluation["blocking_metrics"].items()]

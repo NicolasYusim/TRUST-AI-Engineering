@@ -69,17 +69,20 @@
   },
   "traceability": {
     "prompt_versioning": {
+      "test_ids": ["test_examples.StructureTests.test_invalid_relation_is_retried_before_return"],
       "status": "enforced",
       "rationale": "The extraction schema is an explicit version-controlled code artifact.",
       "evidence": ["examples/state-structure/correct.py", "tests/test_examples.py"]
     },
     "input_provenance": {
+      "test_ids": ["test_examples.StructureTests.test_unresolved_evidence_is_blocked", "test_examples.StructureTests.test_empty_evidence_quote_is_blocked"],
       "status": "enforced",
       "rationale": "Every non-null extracted field must resolve evidence to the supplied document.",
       "evidence": ["examples/state-structure/correct.py", "tests/test_examples.py"]
     },
     "input_provenance_method": "artifact_reference",
     "source_provenance": {
+      "test_ids": ["test_examples.StructureTests.test_unresolved_evidence_is_blocked", "test_examples.StructureTests.test_empty_evidence_quote_is_blocked"],
       "status": "enforced",
       "rationale": "Non-empty quotes link each populated field to its source document.",
       "evidence": ["examples/state-structure/correct.py", "tests/test_examples.py"]
@@ -108,6 +111,7 @@
     "fallback": "Return a typed validation error without extracted data after bounded attempts.",
     "owner": "talent-platform-oncall",
     "bounded_recovery": {
+      "test_ids": ["test_examples.StructureTests.test_invalid_relation_is_retried_before_return", "test_examples.StructureTests.test_unresolved_evidence_is_blocked"],
       "status": "enforced",
       "rationale": "The extraction loop has an explicit attempt limit and fails closed.",
       "evidence": ["examples/state-structure/correct.py", "tests/test_examples.py"]
@@ -143,6 +147,7 @@
       "rationale": "Reference structured-output bound requiring provider tokenizer enforcement."
     },
     "resource_bounds": {
+      "test_ids": ["test_examples.StructureTests.test_invalid_relation_is_retried_before_return"],
       "status": "enforced",
       "rationale": "Schema shape, field types, evidence, and retry attempts are bounded.",
       "evidence": ["examples/state-structure/correct.py", "tests/test_examples.py"]
@@ -173,6 +178,7 @@
     },
     "slices": [],
     "uncertainty_control": {
+      "test_ids": ["test_examples.StructureTests.test_unresolved_evidence_is_blocked", "test_examples.StructureTests.test_empty_evidence_quote_is_blocked"],
       "status": "enforced",
       "rationale": "Missing and unsupported fields remain absent and invalid evidence fails closed.",
       "evidence": ["examples/state-structure/correct.py", "tests/test_examples.py"]
@@ -183,6 +189,7 @@
       "evidence": []
     },
     "oversight": {
+      "test_ids": ["test_examples.StructureTests.test_invalid_relation_is_retried_before_return", "test_examples.StructureTests.test_empty_evidence_quote_is_blocked"],
       "status": "enforced",
       "rationale": "Field-level source quotes remain available for reviewer inspection.",
       "evidence": ["examples/state-structure/correct.py", "tests/test_examples.py"]
@@ -201,11 +208,13 @@
       "evidence": []
     },
     "sandbox": {
+      "test_ids": ["test_examples.StructureTests.test_invalid_relation_is_retried_before_return", "test_examples.StructureTests.test_unresolved_evidence_is_blocked"],
       "status": "enforced",
       "rationale": "The fake client has no tools and all output is locally validated.",
       "evidence": ["examples/state-structure/correct.py", "tests/test_examples.py"]
     },
     "audit": {
+      "test_ids": ["test_examples.StructureTests.test_unresolved_evidence_is_blocked", "test_examples.StructureTests.test_empty_evidence_quote_is_blocked"],
       "status": "enforced",
       "rationale": "Every populated value carries a resolvable non-empty source quote.",
       "evidence": ["examples/state-structure/correct.py", "tests/test_examples.py"]

@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: '3.13'
       # Install your project and test dependencies here.
-      - uses: NicolasYusim/TRUST-AI-Engineering@v0.2.5
+      - uses: NicolasYusim/TRUST-AI-Engineering@v0.2.6
         id: trust
         with:
           sarif: 'true'
@@ -36,6 +36,8 @@ The action runs `trust check` at the checkout root. It returns the CLI exit stat
 ## Pin components and measurement contracts
 
 After [migrating the results and reviewing the inventory](verification.md), set `require-inventory: 'true'` and `require-measurements: 'true'` under `with`. Both inputs default to `'false'`. The first requires the inventory file even if a change removes it. The second rejects legacy results missing measurement contracts.
+
+Set `require-explicit-controls: 'true'` to require explicit test IDs for executable controls on high and critical risk components. This option defaults to `'false'`.
 
 ## Require specific evaluation records
 

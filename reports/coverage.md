@@ -9,6 +9,12 @@ rendering this snapshot. `./trust check` rejects a stale checked-in copy.
 - Executable evaluation gates: 8
 - Open component exceptions: 0
 
+## Evidence for enforced controls
+
+- Explicit test IDs: 75
+- Tests inferred from files: 0
+- Artifact references only: 34
+
 ## Control resolution
 
 | Area | Enforced | Not applicable | Exception |

@@ -1,13 +1,20 @@
-# Upgrade an existing project to 0.2.5
+# Upgrade an existing project to 0.2.6
 
-Install the tagged release in your project environment if you import `trustlib`.
+Install the release in your project environment if you import `trustlib`.
 
 ```sh
-python -m pip install --upgrade 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.5'
+python -m pip install --upgrade trust-ai-engineering==0.2.6
 trust --version
 ```
 
 The PyPI distribution is `trust-ai-engineering`. The executable is `trust`.
+
+## From 0.2.5
+
+1. Run `trust doctor --privacy` and `trust lint --strict`. The CLI reads existing 2.1 manifests, 1.1 and 1.2 saved evidence and compatible 1.0 run records. No workspace rewrite is required. A recognized standard 2.0 policy now produces an informational message.
+2. Check each [protocol](verification.md#score-a-profile-from-individual-predictions) for misspelled gate options, unknown scorers or conflicting meanings of the same result. A reviewed case suite now requires complete matching predictions. For a custom aggregate, choose `producer` explicitly. Changing a protocol invalidates runs for that profile. The offline triage protocol now states its scorer, so regenerate old offline triage runs against this checkout. The published Sol and Astra files remain unchanged.
+3. Run `trust eval preflight MANIFEST --profile NAME` before generating new records. Add missing files to `inputs`. Review control bindings before enabling `--require-explicit-controls`.
+4. Stop ticket writers and back up the store. Follow the [ticket migration instructions](ticket-runtime.md#upgrading-the-store) before resuming operations.
 
 ## From 0.2.4
 
@@ -35,7 +42,7 @@ If `pipx list` shows a previous T.R.U.S.T. installation from this repository und
 
 ```sh
 pipx uninstall trust-ai
-pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.5'
+pipx install trust-ai-engineering==0.2.6
 trust --version
 trust demo
 ```
@@ -59,7 +66,7 @@ The suite path and SHA-256 identify the primary file. The component fingerprint 
 
 ## Migrating from 0.1.0
 
-1. Install the 0.2.5 wheel in the environment running the CLI. From the external project root, run `trust init`. It upgrades the byte-identical 0.1.0 component schema. If the project customized its local specs, reconcile the reported files with the new wheel's `share/trust-ai-engineering/` directory and preserve local policy decisions.
+1. Install the 0.2.6 wheel in the environment running the CLI. From the external project root, run `trust init`. It upgrades the byte-identical 0.1.0 component schema. If the project customized its local specs, reconcile the reported files with the new wheel's `share/trust-ai-engineering/` directory and preserve local policy decisions.
 2. Set the component manifest's `schema_version` to `2.1`. Run its declared unittest command with `-v` and use full IDs such as `test_classifier.ClassifierTests.test_classification` throughout the suite, blocking metrics, slices and result mappings. Use the module names from the same discovery root as CI.
 3. Review the files listed in `implementation.code` and `implementation.tests`. Add any other inputs to `implementation.dependencies`, including data, helpers, model configuration, prompts, tool schemas or policy files used for this claim. The suite path is included automatically. Store provider IDs and inference settings in versioned configuration files. The fingerprint covers the declared file contents.
 4. For each operational setting with a measured basis, keep the policy choice in `value`. Record its observed value, method and result key, and include the corresponding observation in the measurement artifact. See [evidence labels](evidence-labels.md).

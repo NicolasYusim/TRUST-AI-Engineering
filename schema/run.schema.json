@@ -33,7 +33,7 @@
         "gates": {
           "type": "object", "minProperties": 1,
           "additionalProperties": {
-            "type": "object", "required": ["comparator", "threshold"],
+            "type": "object", "additionalProperties": false, "required": ["comparator", "threshold"],
             "properties": {
               "comparator": {"enum": [">=", ">", "<=", "<", "=="]},
               "threshold": {"type": "number"},

@@ -44,6 +44,7 @@ version = {attr = "trustlib.__version__"}
 "share/trust-ai-engineering/schema" = [
   "schema/trust.schema.json",
   "schema/run.schema.json",
+  "schema/protocol.schema.json",
   "schema/exception.schema.json"
 ]
 "share/trust-ai-engineering/policies" = ["policies/risk-tiers.yaml"]

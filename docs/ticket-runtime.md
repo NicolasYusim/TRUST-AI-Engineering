@@ -35,4 +35,10 @@ At execution, the controller checks the current grant version, tenant, actor, re
 
 Following a lost reply, `reconcile(actor, tenant, key)` returns `confirmed` with the receipt, `absent` after a successful read with no row, or `outcome_unknown` if the store cannot be read. An unknown outcome calls for another reconciliation. Remote services would need an adapter with their own idempotency and reconciliation mechanisms.
 
-Each permit also records the ticket revision. A successful transfer increments that revision in the same transaction. Any other permit issued for the previous state is stale, even if the queue later changes back. A retry with the original operation key can still recover the receipt. The controller adds revision columns to older stores on opening. Stop older writers first and review outstanding permits during migration. Use the controller for every ticket update.
+Each permit also records the ticket revision. A successful transfer increments that revision in the same transaction. Any other permit issued for the previous state is stale, even if the queue later changes back. A retry with the original operation key can still recover the receipt.
+
+## Upgrading the store
+
+Stop older writers and back up the database before opening it with 0.2.6. The controller uses a dedicated SQLite database with `PRAGMA user_version` set to 1. It rejects newer versions. It migrates unversioned stores in a single write transaction.
+
+When either revision column is missing, outstanding permits have no reliable snapshot. The migration closes them and records a `permit_invalidated` event for each. Review the current queue and request a new permit. Completed operations and receipts remain available. A 0.2.5 store with both columns retains its revision checks and permits. If 0.2.5 already migrated an older database, its default revision zero cannot distinguish inherited permits from genuine new ones. Withdraw and reissue affected grants before resuming writes in that case. Use the controller for every ticket update.

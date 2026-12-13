@@ -14,7 +14,9 @@ from typing import Any
 
 from .reporting import Finding, runner_detail
 from .policy import SPEC_FILES, check_config, load_policy, spec_root, validate_policy, same_setting
-from .evidence import control_tests, fingerprint_errors, measurement_contracts, subject_fingerprint, subject_paths
+from .evidence import (
+    check_measurements, control_tests, fingerprint_errors, measurement_contracts, subject_fingerprint, subject_paths,
+)
 from .protocol import COMPARATORS, profile_contract
 from .workspace import check_inventory
 from .schema import (
@@ -170,6 +172,35 @@ def _control_entries(
         if isinstance(value, dict):
             entries.append((path, value))
     return entries
+
+
+def _bind_saved_tests(path, root, manifest):
+    """Allow a reviewed mapping for a manifest pinned by archived generation runs."""
+    file = path.with_name("control-tests.json")
+    if not file.is_file():
+        return
+    source, error = repository_file(root, relative_label(file, root))
+    if error:
+        raise ValueError("invalid control-tests.json path")
+    mapping = load_json_yaml(source, root)
+    if not isinstance(mapping, dict) or not mapping:
+        raise ValueError("control-tests.json requires a mapping from control paths to test IDs")
+    controls = dict(_control_entries(manifest))
+    for key, ids in mapping.items():
+        control = controls.get(key)
+        if (not control or control["status"] != "enforced" or "test_ids" in control
+                or not isinstance(ids, list) or not ids or not all(isinstance(i, str) and i.strip() for i in ids)
+                or len(ids) != len(set(ids))):
+            raise ValueError(f"control-tests.json: invalid or conflicting binding for {key}")
+        control["test_ids"] = ids
+
+
+def _bindings(manifest):
+    for key, control in _control_entries(manifest):
+        if control["status"] == "enforced":
+            ids = control_tests(manifest, control)[0]
+            mode = "explicit" if "test_ids" in control else "inferred" if ids else "artifact_only"
+            yield key, ids, mode
 
 
 def _control_semantic_errors(manifest: dict[str, Any]) -> list[str]:
@@ -752,6 +783,8 @@ def lint_manifest(
     root: Path = ROOT,
     exception_schema: dict[str, Any] | None = None,
     check_observed: bool = True,
+    selected_profile: str | None = None,
+    measurements: dict | None = None,
 ) -> list[str]:
     try:
         manifest = load_json_yaml(path, root)
@@ -780,7 +813,14 @@ def lint_manifest(
         )
 
     semantic_errors: list[str] = []
+    if selected_profile is None:
+        try:
+            _bind_saved_tests(path, root, manifest)
+        except ValueError as exc:
+            errors.append(Finding(f"{label}: {exc}", "TRUST.Control"))
     for name in manifest["evaluation"].get("generation", {}).get("profiles", {}):
+        if selected_profile is not None and selected_profile != name:
+            continue
         try:
             profile_contract(root, manifest["evaluation"], name)
         except (ValueError, OSError) as exc:
@@ -794,6 +834,10 @@ def lint_manifest(
         ("TRUST.EvaluationContract", _evaluation_contract_errors(manifest, check_observed)),
     ):
         errors.extend(Finding(f"{label}: {problem}", rule) for problem in problems)
+    try:
+        check_measurements(manifest, measurements if measurements is not None else {})
+    except ValueError as exc:
+        errors.append(Finding(f"{label}: {exc}", "TRUST.MeasurementContract"))
     semantic_errors.extend(
         _date_not_future(
             manifest.get("risk", {}).get("reviewed_at", ""),
@@ -863,6 +907,7 @@ def run_lint(
     except ValueError as exc:
         return 0, [str(exc)]
     selected, errors = _selected_manifest_paths(paths, root)
+    measurements = {}
     for path in selected:
         errors.extend(
             lint_manifest(
@@ -871,6 +916,7 @@ def run_lint(
                 policy,
                 root=root,
                 exception_schema=exception_schema,
+                measurements=measurements,
             )
         )
     if not selected:
@@ -1305,6 +1351,8 @@ def verify_components(
     commands: dict[tuple[str, ...], dict[Path, list[str]]] = {}
     snapshots: dict[str, str] = {}
     owners: dict[str, set[Path]] = {}
+    measurements = {}
+    mappings = {path.with_name("control-tests.json") for path in selected if path.with_name("control-tests.json").is_file()}
     for path, errors in findings.items():
         label = relative_label(path, root)
         if records is not None:
@@ -1312,20 +1360,24 @@ def verify_components(
                               "subject_fingerprint": None, "required_tests": {}, "metrics": {}}
         if not skip_lint:
             errors.extend(
-                lint_manifest(path, schema, policy, root=root, exception_schema=exception_schema, check_observed=False)
+                lint_manifest(path, schema, policy, root=root, exception_schema=exception_schema,
+                              check_observed=False, measurements=measurements)
             )
         if errors and (records is None or any(getattr(e, "rule", None) == "TRUST.Schema" for e in errors)):
             continue
         try:
             manifest = load_json_yaml(path, root)
+            _bind_saved_tests(path, root, manifest)
             if records is not None:
+                bindings = list(_bindings(manifest))
                 suite = manifest["evaluation"]["suite"]
                 records[label] = {
                     "component": manifest["component"], "manifest": label, "evidence": suite["evidence"],
                     "required_tests": {test: "not_run" for test in suite["test_ids"]},
                     "subject_fingerprint": None,
-                    "control_tests": {key: control_tests(manifest, c)[0] for key, c in _control_entries(manifest)
-                                      if c["status"] == "enforced"},
+                    "control_tests": {key: ids for key, ids, _ in bindings},
+                    "control_bindings": {key: mode for key, _, mode in bindings},
+                    "consequence_tier": manifest["risk"]["consequence_tier"],
                     "population": suite["population"],
                     "metrics": {key: _metric_record(m) for key, m in manifest["evaluation"]["blocking_metrics"].items()},
                     "slices": [dict(_metric_record(m), name=m["name"], population=m["population"])
@@ -1338,6 +1390,8 @@ def verify_components(
                 records[label]["subject_fingerprint"] = subject_fingerprint(manifest, root)["sha256"]
             if execute_commands:
                 inputs = _saved_paths(manifest) | subject_paths(manifest)
+                if path.with_name("control-tests.json") in mappings:
+                    inputs.add(relative_label(path.with_name("control-tests.json"), root))
                 inputs.update(relative_label(file, root) for file in [path, *shared])
                 for exception_id in manifest["exceptions"]:
                     file, relative = _exception_path(root, exception_id)
@@ -1376,7 +1430,9 @@ def verify_components(
                                                   "TRUST.RequiredTest", "$.evaluation.suite.test_ids", "passed", status, test_id))
 
     # A later suite may touch an earlier component's saved result.
-    if manifest_paths(root) != inventory or spec_root(root) != specs or pin.is_file() != pinned:
+    if (manifest_paths(root) != inventory or spec_root(root) != specs or pin.is_file() != pinned
+            or any(path.with_name("control-tests.json").is_file() != (path.with_name("control-tests.json") in mappings)
+                   for path in selected)):
         for path in findings:
             findings[path].append(Finding(f"{relative_label(path, root)}: component inventory changed during evaluation",
                                           "TRUST.InventoryChanged"))
@@ -1502,7 +1558,13 @@ def docs_errors(root: Path = ROOT) -> list[str]:
 
 
 def coverage_markdown(root: Path = ROOT) -> str:
-    manifests = [load_json_yaml(path, root) for path in manifest_paths(root)]
+    manifests = []
+    bindings = Counter()
+    for path in manifest_paths(root):
+        manifest = load_json_yaml(path, root)
+        _bind_saved_tests(path, root, manifest)
+        manifests.append(manifest)
+        bindings.update(mode for _, _, mode in _bindings(manifest))
     tier_counts: Counter[str] = Counter()
     authority_counts: Counter[str] = Counter()
     exception_count = 0
@@ -1542,6 +1604,12 @@ def coverage_markdown(root: Path = ROOT) -> str:
         f"- Components without control exceptions: {policy_clean_components}",
         f"- Executable evaluation gates: {executable_gates}",
         f"- Open component exceptions: {exception_count}",
+        "",
+        "## Evidence for enforced controls",
+        "",
+        f"- Explicit test IDs: {bindings['explicit']}",
+        f"- Tests inferred from files: {bindings['inferred']}",
+        f"- Artifact references only: {bindings['artifact_only']}",
         "",
         "## Control resolution",
         "",

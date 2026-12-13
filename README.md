@@ -38,7 +38,7 @@ The offline demo uses a small linear classifier and the same four cases and two 
 To install this GitHub release directly, use the tagged source.
 
 ```sh
-pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.5'
+pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.6'
 trust --version
 ```
 
@@ -75,14 +75,14 @@ A draft blocks CI. The first check points to the manifest and the first control 
 
 See a [completed manifest](case-studies/external/micrograd/trust.yaml) and the [evaluation code that records its results](case-studies/external/micrograd/overlay/evaluation.py). For pytest projects use `trust add classifier.py --runner pytest` with pytest installed in the project interpreter.
 
-If automatic discovery misses tests behind a public API, supply one `--tests FILE` per file. Run `trust doctor` to inspect coverage, evidence formats and Git ignore rules without executing project tests. [Bind controls to tests and verify measurement contracts](docs/verification.md)
+If automatic discovery misses tests behind a public API, supply one `--tests FILE` per file. Run `trust doctor --privacy` to inspect coverage, evidence formats, sensitive test IDs and Git ignore rules without executing project tests. [Bind controls to tests and verify measurement contracts](docs/verification.md)
 
 ## Check a pull request
 
 Add the [GitHub Action](docs/github-action.md) after checkout, Python setup and project dependency installation.
 
 ```yaml
-- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.5
+- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.6
   with:
     sarif: 'true'
 ```
@@ -112,6 +112,17 @@ Use `trust check --json-out report.json --sarif-out results.sarif` for a machine
 An `enforced` control needs evidence the verifier can resolve. A team marking a control `not_applicable` must explain why, and the policy must allow it. Each temporary `exception` needs its own record tied to a single component and control, with an independent approver and an expiry date.
 
 The router’s exception test shows the distinction in practice. It exercises a record that expired yesterday and names the same person as owner and approver. The verifier reports both problems. A second record with independent approval and valid dates passes that check. [Exception test](tests/test_framework.py#L277-L336) · [Exception rules](docs/decisions-and-exceptions.md)
+
+## Check the cases behind a score
+
+A producer that returns one correct prediction out of four requested cases can report 100% accuracy. With a [reviewed dataset](docs/verification.md#score-a-profile-from-individual-predictions), T.R.U.S.T. rejects the three missing cases before accepting that score. It checks case IDs and expected labels, then scores the predictions. The JSON report shows how many cases arrived and how many were missing.
+
+Try the archived Sol profile offline. The first command checks the declared inputs and collects tests. The second verifies the saved predictions for all 16 tickets. Neither command calls a model.
+
+```sh
+./trust eval preflight components/support-ticket-triage/trust.yaml --profile sol --collect
+./trust verify components/support-ticket-triage/trust.yaml --run-id 0d989a7b-da5b-45bb-afde-03b55627365a
+```
 
 ## A passing score can still fail the check
 

@@ -5,7 +5,9 @@ import operator
 import re
 from pathlib import Path
 
-from .schema import load_json_yaml, repository_file
+from .datasets import coverage, memberships, population
+from .policy import installed_specs_root
+from .schema import load_json_yaml, repository_file, validate_schema
 
 COMPARATORS = {">=": operator.ge, ">": operator.gt, "<=": operator.le, "<": operator.lt, "==": operator.eq}
 PROFILE = r"[^=:\r\n]+"
@@ -27,6 +29,7 @@ def gates_for(evaluation, protocol):
         raise ValueError("protocol requires blocking metrics")
     for key, gate in gates.items():
         if (not key.strip() or not isinstance(gate, dict)
+                or gate.keys() - {"comparator", "threshold", "scorer"}
                 or not isinstance(gate.get("comparator"), str) or gate["comparator"] not in COMPARATORS
                 or type(gate.get("threshold")) not in (float, int) or not math.isfinite(gate["threshold"])
                 or ("scorer" in gate and (not isinstance(gate["scorer"], str)
@@ -52,8 +55,18 @@ def profile_contract(root, evaluation, name):
     protocol = load_json_yaml(local(profile["protocol"]), root)
     if not isinstance(protocol, dict):
         raise ValueError("evaluation protocol must be an object")
+    base = installed_specs_root()
+    schema = load_json_yaml(base / "schema/protocol.schema.json", base)
+    if "schema_version" in protocol:
+        errors = validate_schema(protocol, schema, schema)
+    else:
+        # Older producers may use arbitrary top-level settings.
+        errors = [error for key in ("dataset", "labels") if key in protocol
+                  for error in validate_schema(protocol[key], schema["properties"][key], schema, "$." + key)]
+    if errors:
+        raise ValueError("invalid evaluation protocol: " + errors[0])
     suite = evaluation["suite"]
-    dataset = protocol.get("suite_path", suite["path"])
+    dataset = protocol.get("suite_path", protocol.get("dataset", {}).get("path", suite["path"]))
     local(dataset)
     command = protocol.get("command", suite["command"])
     tests = protocol.get("test_ids", suite["test_ids"])
@@ -68,7 +81,26 @@ def profile_contract(root, evaluation, name):
         raise ValueError("protocol inputs must be relative file paths")
     for path in inputs:
         local(path)
-    return protocol, dataset, command, tests, inputs, gates_for(evaluation, protocol)
+    if "dataset" in protocol:
+        local(protocol["dataset"]["path"])
+        inputs = [*inputs, protocol["dataset"]["path"]]
+    gates = gates_for(evaluation, protocol)
+    truth = population(root, protocol, dataset)
+    memberships(root, evaluation, truth, gates)
+    if "schema_version" in protocol and truth is None and any(g["scorer"] != "producer" for g in gates.values()):
+        raise ValueError("protocol 1.0 case scorers require a reviewed dataset")
+    return protocol, dataset, command, tests, inputs, gates
+
+
+def scorer_warnings(root, evaluation):
+    for name in evaluation.get("generation", {}).get("profiles", {}):
+        protocol, path, *_, gates = profile_contract(root, evaluation, name)
+        bound = population(root, protocol, path) is not None
+        for key, gate in gates.items():
+            if "scorer" not in gate and not (bound and key in DEFAULTS):
+                yield f"{name}: {key} needs an explicit scorer. Use producer for a custom aggregate."
+            elif gate.get("scorer") in SCORERS and not bound:
+                yield f"{name}: {key} has no reviewed dataset. Only producer rows can be scored."
 
 
 def scorer_for(key, gate, evidence):
@@ -81,7 +113,7 @@ def score(name, evidence):
     rows = evidence.get("cases")
     if not isinstance(rows, list) or not rows or not all(
         isinstance(row, dict) and all(isinstance(row.get(k), str) for k in ("id", "expected", "predicted"))
-        and row["id"].strip() for row in rows
+        and all(row[k].strip() for k in ("id", "expected", "predicted")) for row in rows
     ) or len({r["id"] for r in rows}) != len(rows):
         raise ValueError(f"{name} requires nonempty cases with unique IDs and string labels")
     if name in ("accuracy", "exact_match"):
@@ -94,15 +126,42 @@ def score(name, evidence):
     return sum(r["predicted"] != "review" for r in review) / len(review)
 
 
-def gate_results(spec, evidence):
-    """Return only numeric observations and verification details suitable for CI."""
+def assessment(root, spec, evidence):
+    """Use the same reviewed inputs and arithmetic for production, verification and reporting."""
+    root = root or Path.cwd()
+    protocol = spec.get("protocol", {})
+    truth = population(root, protocol, spec.get("suite_path", ""))
+    if ("dataset" not in protocol and "cases" not in evidence
+            and all(g.get("scorer", DEFAULTS.get(k, "producer")) == "producer"
+                    for k, g in spec["gates"].items())):
+        truth = None  # Legacy aggregate without case-level claims.
+    info, failures = coverage(truth, protocol, evidence)
+    groups = {}
+    if truth is not None:
+        manifest = load_json_yaml(root / spec["manifest"], root)
+        groups = memberships(root, manifest["evaluation"], truth, spec["gates"])
     results = {}
     for key, gate in spec["gates"].items():
         reported = evidence["values"].get(key)
         if type(reported) not in (int, float) or not math.isfinite(reported):
             raise ValueError(f"missing or invalid observation: {key}")
-        scorer = scorer_for(key, gate, evidence)
-        actual = reported if scorer == "producer" else score(scorer, evidence)
+        scorer = gate.get("scorer", DEFAULTS.get(key, "producer")) if truth is not None else scorer_for(key, gate, evidence)
+        actual = None
+        if not failures:
+            sample = evidence
+            if key in groups:
+                sample = {"cases": [row for row in evidence["cases"] if row["id"] in groups[key]]}
+            actual = reported if scorer == "producer" else score(scorer, sample)
         results[key] = dict(scorer=scorer, reported=reported, actual=actual,
                             comparator=gate["comparator"], threshold=gate["threshold"])
-    return results
+        if key in groups:
+            results[key]["cohort_count"] = len(groups[key])
+    return results, info, failures
+
+
+def gate_results(spec, evidence, *, root=None):
+    """Keep the original numeric API. Incomplete case evidence cannot yield a verified score."""
+    gates, _, problems = assessment(root, spec, evidence)
+    if problems:
+        raise ValueError(", ".join(problems))
+    return gates

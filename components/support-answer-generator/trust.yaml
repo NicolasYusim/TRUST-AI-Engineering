@@ -69,23 +69,27 @@
   },
   "traceability": {
     "prompt_versioning": {
+      "test_ids": ["test_examples.SupportAnswerTests.test_answer_uses_only_approved_cited_sources"],
       "status": "enforced",
       "rationale": "The answer contract and output bound are version-controlled code artifacts.",
       "evidence": ["examples/support-answer-generator/correct.py", "tests/test_examples.py"]
     },
     "input_provenance": {
+      "test_ids": ["test_examples.SupportAnswerTests.test_answer_uses_only_approved_cited_sources"],
       "status": "enforced",
       "rationale": "The question and approved retrieved context are explicit function inputs.",
       "evidence": ["examples/support-answer-generator/correct.py", "tests/test_examples.py"]
     },
     "input_provenance_method": "artifact_reference",
     "source_provenance": {
+      "test_ids": ["test_examples.SupportAnswerTests.test_answer_uses_only_approved_cited_sources"],
       "status": "enforced",
       "rationale": "Every returned answer must cite an identifier from selected approved context.",
       "evidence": ["examples/support-answer-generator/correct.py", "tests/test_examples.py"]
     },
     "source_provenance_method": "source_identifier",
     "tool_event_logging": {
+      "test_ids": ["test_examples.SupportAnswerTests.test_answer_uses_only_approved_cited_sources"],
       "status": "enforced",
       "rationale": "Selected approved articles and returned citation identifiers are observable.",
       "evidence": ["examples/support-answer-generator/correct.py", "tests/test_examples.py"]
@@ -108,6 +112,7 @@
     "fallback": "Return an explicit unsupported answer when approved retrieval provides no evidence.",
     "owner": "support-oncall",
     "bounded_recovery": {
+      "test_ids": ["test_examples.SupportAnswerTests.test_unsupported_question_abstains"],
       "status": "enforced",
       "rationale": "Approved context and output length are bounded and unsupported questions abstain.",
       "evidence": ["examples/support-answer-generator/correct.py", "tests/test_examples.py"]
@@ -143,6 +148,7 @@
       "rationale": "The reference enforces a deterministic whitespace-token output bound."
     },
     "resource_bounds": {
+      "test_ids": ["test_examples.SupportAnswerTests.test_answer_uses_only_approved_cited_sources", "test_examples.SupportAnswerTests.test_unsupported_question_abstains"],
       "status": "enforced",
       "rationale": "At most three approved articles and a bounded output reach generation.",
       "evidence": ["examples/support-answer-generator/correct.py", "tests/test_examples.py"]
@@ -173,6 +179,7 @@
     },
     "slices": [],
     "uncertainty_control": {
+      "test_ids": ["test_examples.SupportAnswerTests.test_unsupported_question_abstains"],
       "status": "enforced",
       "rationale": "Questions without overlapping approved evidence abstain explicitly.",
       "evidence": ["examples/support-answer-generator/correct.py", "tests/test_examples.py"]
@@ -183,6 +190,7 @@
       "evidence": []
     },
     "oversight": {
+      "test_ids": ["test_examples.SupportAnswerTests.test_answer_uses_only_approved_cited_sources", "test_examples.SupportAnswerTests.test_unsupported_question_abstains"],
       "status": "enforced",
       "rationale": "Citation identifiers and explicit abstention remain visible to support reviewers.",
       "evidence": ["examples/support-answer-generator/correct.py", "tests/test_examples.py"]
@@ -201,11 +209,13 @@
       "evidence": []
     },
     "sandbox": {
+      "test_ids": ["test_examples.SupportAnswerTests.test_answer_uses_only_approved_cited_sources"],
       "status": "enforced",
       "rationale": "Only approved in-memory knowledge is available and no general network or write tool exists.",
       "evidence": ["examples/support-answer-generator/correct.py", "tests/test_examples.py"]
     },
     "audit": {
+      "test_ids": ["test_examples.SupportAnswerTests.test_answer_uses_only_approved_cited_sources"],
       "status": "enforced",
       "rationale": "Approved article identifiers and returned citations form a reviewable record.",
       "evidence": ["examples/support-answer-generator/correct.py", "tests/test_examples.py"]

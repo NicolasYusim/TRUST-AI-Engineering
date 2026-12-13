@@ -69,23 +69,27 @@
   },
   "traceability": {
     "prompt_versioning": {
+      "test_ids": ["test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge"],
       "status": "enforced",
       "rationale": "Graph and fake answerer versions are explicit in the observable trace.",
       "evidence": ["examples/traceability/graphrag_correct.py", "tests/test_examples.py"]
     },
     "input_provenance": {
+      "test_ids": ["test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge"],
       "status": "enforced",
       "rationale": "The resolved seed entity and original question remain trace inputs.",
       "evidence": ["examples/traceability/graphrag_correct.py", "tests/test_examples.py"]
     },
     "input_provenance_method": "artifact_reference",
     "source_provenance": {
+      "test_ids": ["test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge"],
       "status": "enforced",
       "rationale": "Every selected graph edge and answer source node is recorded.",
       "evidence": ["examples/traceability/graphrag_correct.py", "tests/test_examples.py"]
     },
     "source_provenance_method": "source_identifier",
     "tool_event_logging": {
+      "test_ids": ["test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge"],
       "status": "enforced",
       "rationale": "Traversal hops provide an ordered record of each read-only graph lookup result.",
       "evidence": ["examples/traceability/graphrag_correct.py", "tests/test_examples.py"]
@@ -108,6 +112,7 @@
     "fallback": "Return cited graph facts without generated synthesis or report no supported answer.",
     "owner": "knowledge-platform-oncall",
     "bounded_recovery": {
+      "test_ids": ["test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge"],
       "status": "enforced",
       "rationale": "Relationship types, traversal depth, and selected context are deterministically bounded.",
       "evidence": ["examples/traceability/graphrag_correct.py", "tests/test_examples.py"]
@@ -143,6 +148,7 @@
       "rationale": "Reference answer bound requiring production tokenizer enforcement."
     },
     "resource_bounds": {
+      "test_ids": ["test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge"],
       "status": "enforced",
       "rationale": "Relationship allowlists and the fixed traversal shape bound graph work.",
       "evidence": ["examples/traceability/graphrag_correct.py", "tests/test_examples.py"]
@@ -173,6 +179,7 @@
     },
     "slices": [],
     "uncertainty_control": {
+      "test_ids": ["test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge"],
       "status": "enforced",
       "rationale": "Only validated graph facts reach generation and unsupported results remain explicit.",
       "evidence": ["examples/traceability/graphrag_correct.py", "tests/test_examples.py"]
@@ -183,6 +190,7 @@
       "evidence": []
     },
     "oversight": {
+      "test_ids": ["test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge"],
       "status": "enforced",
       "rationale": "Source node identifiers and traversal hops remain available to reviewers.",
       "evidence": ["examples/traceability/graphrag_correct.py", "tests/test_examples.py"]
@@ -201,11 +209,13 @@
       "evidence": []
     },
     "sandbox": {
+      "test_ids": ["test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge"],
       "status": "enforced",
       "rationale": "Only an allowlisted read-only graph adapter and relationship set are available.",
       "evidence": ["examples/traceability/graphrag_correct.py", "tests/test_examples.py"]
     },
     "audit": {
+      "test_ids": ["test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge"],
       "status": "enforced",
       "rationale": "Graph version, seed, hops, context nodes, and answer sources form the audit record.",
       "evidence": ["examples/traceability/graphrag_correct.py", "tests/test_examples.py"]

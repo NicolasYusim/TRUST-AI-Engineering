@@ -1,4 +1,8 @@
 {
+  "schema_version": "1.0",
+  "gates": {
+    "metrics.candidate.accuracy": {"scorer": "producer", "comparator": ">=", "threshold": 0.9}
+  },
   "population": "Ten committed synthetic support-triage tickets",
   "inputs": ["tests/test_fresh_triage.py"],
   "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_fresh_triage.py", "-v"],

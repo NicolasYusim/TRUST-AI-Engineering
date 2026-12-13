@@ -1,0 +1,24 @@
+{
+  "traceability.prompt_versioning": [
+    "test_examples.TestabilityTests.test_candidate_passes_predeclared_gate"
+  ],
+  "traceability.input_provenance": [
+    "test_examples.TestabilityTests.test_candidate_passes_predeclared_gate"
+  ],
+  "resilience.bounded_recovery": [
+    "test_examples.TestabilityTests.test_unknown_abstains"
+  ],
+  "utility.resource_bounds": [
+    "test_examples.TestabilityTests.test_candidate_passes_predeclared_gate",
+    "test_examples.TestabilityTests.test_unknown_abstains"
+  ],
+  "evaluation.uncertainty_control": [
+    "test_examples.TestabilityTests.test_unknown_abstains"
+  ],
+  "evaluation.oversight": [
+    "test_examples.TestabilityTests.test_unknown_abstains"
+  ],
+  "security.audit": [
+    "test_examples.TestabilityTests.test_candidate_passes_predeclared_gate"
+  ]
+}

@@ -19,7 +19,7 @@ MODES = {"advisory", "read_only", "reversible_write", "irreversible_action"}
 def installed_specs_root() -> Path:
     for root in (Path(__file__).resolve().parents[1],
                  Path(sysconfig.get_path("data")) / "share/trust-ai-engineering"):
-        if all((root / name).is_file() for name in (*SPEC_FILES, "schema/run.schema.json")):
+        if all((root / name).is_file() for name in (*SPEC_FILES, "schema/run.schema.json", "schema/protocol.schema.json")):
             return root
     raise FileNotFoundError("T.R.U.S.T. schema or policy missing. Reinstall trust-ai-engineering.")
 

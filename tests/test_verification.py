@@ -14,7 +14,7 @@ from trustlib.runs import generate, read_run, verify_run
 from trustlib.runtime import Denied, TicketRuntime
 
 
-class VerificationTests(ExternalProject):
+class EvaluationProject(ExternalProject):
     def setUp(self):
         super().setUp()
         self.evaluation = self.manifest["evaluation"]
@@ -54,6 +54,8 @@ class VerificationTests(ExternalProject):
         write(self.root / "protocol.json", protocol or {})
         (self.root / "measure.py").write_text(body or 'print(\'{"values":{"metrics.control_readiness":1}}\')')
 
+
+class VerificationTests(EvaluationProject):
     def test_legacy_project_and_explicit_upgrade(self):
         component = self.check(0)["components"][self.contract]
         self.assertEqual("legacy", component["measurement_binding"])

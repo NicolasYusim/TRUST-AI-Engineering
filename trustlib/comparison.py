@@ -3,7 +3,7 @@
 import math
 from statistics import NormalDist
 
-from .protocol import gate_results
+from .protocol import assessment
 from .runs import read_run, verify_run
 
 
@@ -18,8 +18,11 @@ def wilson(correct, total):
     return [max(0, center-half), min(1, center+half)]
 
 
-def summarize(record):
+def summarize(record, root=None):
     evidence = record["evidence"]
+    gates, counts, errors = assessment(root, record["spec"], evidence)
+    if errors:
+        raise ValueError("incomparable run: " + ", ".join(errors))
     rows, batches = evidence.get("cases"), evidence.get("batches")
     if not isinstance(rows, list) or not rows or not isinstance(batches, list) or not batches:
         raise ValueError("comparison requires completed per-case observations and batch accounting")
@@ -54,7 +57,7 @@ def summarize(record):
         usage = {key: sum(row[key] for row in usage_rows) for key in sorted(fields)
                  if all(type(row[key]) is int for row in usage_rows)}
     return {"run_id": record["run_id"], "configuration": record["spec"]["profile"],
-            "gates": gate_results(record["spec"], evidence),
+            "gates": gates, "case_coverage": counts,
             "adapter": evidence.get("adapter"), "reported_usage": usage,
             "decision": record["status"], "cases": len(rows), "correct": correct, "accuracy": correct/len(rows),
             "accuracy_wilson_95": wilson(correct, len(rows)), "review_required": len(review),
@@ -76,7 +79,7 @@ def compare_runs(root, left_id, right_id):
     for field in ("component", "manifest", "contract_digest", "protocol", "subject_inputs", "gates", "command", "test_ids"):
         if left["spec"][field] != right["spec"][field]:
             raise ValueError(f"incomparable runs: different {field}")
-    summaries = [summarize(record) for record in records]
+    summaries = [summarize(record, root) for record in records]
     a, b = (r["evidence"]["cases"] for r in records)
     if [(r["id"], r["expected"], r["batch"]) for r in a] != [(r["id"], r["expected"], r["batch"]) for r in b]:
         raise ValueError("incomparable case identities, labels, order or batching")

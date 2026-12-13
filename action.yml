@@ -12,6 +12,9 @@ inputs:
   require-measurements:
     description: Require result 1.2 measurement contracts.
     default: 'false'
+  require-explicit-controls:
+    description: Require explicit test IDs for executable high and critical risk controls.
+    default: 'false'
   require-run:
     description: One component:profile=run-id requirement per line.
     required: false
@@ -32,6 +35,7 @@ runs:
         TRUST_SARIF: ${{ inputs.sarif }}
         TRUST_REQUIRE_INVENTORY: ${{ inputs.require-inventory }}
         TRUST_REQUIRE_MEASUREMENTS: ${{ inputs.require-measurements }}
+        TRUST_EXPLICIT_CONTROLS: ${{ inputs.require-explicit-controls }}
         TRUST_REQUIRE_RUN: ${{ inputs.require-run }}
       run: |
         set -euo pipefail
@@ -55,6 +59,11 @@ runs:
           true) args+=(--require-measurements) ;;
           false) ;;
           *) echo "require-measurements must be true or false" >&2; exit 2 ;;
+        esac
+        case "$TRUST_EXPLICIT_CONTROLS" in
+          true) args+=(--require-explicit-controls) ;;
+          false) ;;
+          *) echo "require-explicit-controls must be true or false" >&2; exit 2 ;;
         esac
         while IFS= read -r requirement; do
           if [[ -n "$requirement" ]]; then

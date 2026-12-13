@@ -22,6 +22,11 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install "pytest>=7"
+      - name: Check declarations, portable metadata and offline test collection
+        run: |
+          ./trust lint --strict
+          ./trust doctor --strict --privacy
+          ./trust eval preflight components/support-ticket-triage/trust.yaml --profile offline --collect
       - name: Check saved evidence and both published evaluation profiles
         id: trust
         uses: ./
@@ -29,6 +34,7 @@ jobs:
           sarif: 'true'
           require-inventory: 'true'
           require-measurements: 'true'
+          require-explicit-controls: 'true'
           require-run: |
             support-ticket-triage:sol=0d989a7b-da5b-45bb-afde-03b55627365a
             support-ticket-triage:astra=9a53c912-6583-4880-b6bb-a5ad3ba0d9fc

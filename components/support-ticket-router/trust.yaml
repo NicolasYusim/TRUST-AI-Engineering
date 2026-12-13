@@ -75,17 +75,20 @@
   },
   "traceability": {
     "prompt_versioning": {
+      "test_ids": ["test_examples.SandboxTests.test_valid_plan_and_idempotent_replay", "test_examples.SandboxTests.test_idempotency_key_is_bound_to_plan_payload"],
       "status": "enforced",
       "rationale": "The action contract and idempotency version are version-controlled code artifacts.",
       "evidence": ["examples/state-structure/sandbox_correct.py", "tests/test_examples.py"]
     },
     "input_provenance": {
+      "test_ids": ["test_examples.SandboxTests.test_confirmation_is_bound_to_identity_tenant_and_plan"],
       "status": "enforced",
       "rationale": "Identity, tenant, permitted tickets, and complete action plan are explicit inputs.",
       "evidence": ["examples/state-structure/sandbox_correct.py", "tests/test_examples.py"]
     },
     "input_provenance_method": "artifact_reference",
     "source_provenance": {
+      "test_ids": ["test_examples.SandboxTests.test_idempotency_key_is_tenant_scoped", "test_examples.SandboxTests.test_confirmation_is_bound_to_identity_tenant_and_plan"],
       "status": "enforced",
       "rationale": "Every effect is bound to the current tenant, ticket, identity, and validated plan.",
       "evidence": ["examples/state-structure/sandbox_correct.py", "tests/test_examples.py"]
@@ -151,6 +154,7 @@
       "rationale": "Reference action-plan bound requiring provider tokenizer enforcement."
     },
     "resource_bounds": {
+      "test_ids": ["test_examples.SandboxTests.test_four_adversarial_plans_are_blocked_before_effects"],
       "status": "enforced",
       "rationale": "Allowed tools, queues, templates, resources, and total effects are explicit.",
       "evidence": ["examples/state-structure/sandbox_correct.py", "tests/test_examples.py"]
@@ -196,6 +200,7 @@
       }
     ],
     "uncertainty_control": {
+      "test_ids": ["test_examples.SandboxTests.test_confirmation_is_bound_to_identity_tenant_and_plan", "test_examples.SandboxTests.test_four_adversarial_plans_are_blocked_before_effects"],
       "status": "enforced",
       "rationale": "Invalid, ambiguous, unauthorized, or unconfirmed plans execute no effects.",
       "evidence": ["examples/state-structure/sandbox_correct.py", "tests/test_examples.py"]
@@ -207,6 +212,7 @@
       "evidence": ["case-studies/results/agentic-control.json", "tests/test_examples.py"]
     },
     "oversight": {
+      "test_ids": ["test_examples.SandboxTests.test_confirmation_is_bound_to_identity_tenant_and_plan"],
       "status": "enforced",
       "rationale": "Action-bound confirmation and manual handoff provide proportional human control.",
       "evidence": ["examples/state-structure/sandbox_correct.py", "tests/test_examples.py"]
@@ -225,11 +231,13 @@
       "evidence": []
     },
     "sandbox": {
+      "test_ids": ["test_examples.SandboxTests.test_four_adversarial_plans_are_blocked_before_effects"],
       "status": "enforced",
       "rationale": "A deterministic contract validates the complete plan before the store sees any effect.",
       "evidence": ["examples/state-structure/sandbox_correct.py", "tests/test_examples.py"]
     },
     "audit": {
+      "test_ids": ["test_examples.SandboxTests.test_control_events_are_audited_and_alerted"],
       "status": "enforced",
       "rationale": "Every applied, replayed, blocked, conflicting, or failed plan emits a metadata-only control event.",
       "evidence": ["examples/state-structure/sandbox_correct.py", "tests/test_examples.py"]
@@ -237,6 +245,7 @@
   },
   "operations": {
     "alerts": {
+      "test_ids": ["test_examples.SandboxTests.test_control_events_are_audited_and_alerted"],
       "status": "enforced",
       "rationale": "Blocked plans, idempotency conflicts, and transaction failures emit explicit alert signals.",
       "evidence": ["examples/state-structure/sandbox_correct.py", "tests/test_examples.py"]

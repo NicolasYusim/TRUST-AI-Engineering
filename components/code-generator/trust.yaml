@@ -69,6 +69,7 @@
   },
   "traceability": {
     "prompt_versioning": {
+      "test_ids": ["test_examples.ResilienceTests.test_unsafe_primary_uses_valid_secondary"],
       "status": "enforced",
       "rationale": "The task description and selected client route are observable inputs.",
       "evidence": ["examples/resilience/correct.py", "tests/test_examples.py"]
@@ -108,6 +109,7 @@
     "fallback": "Use the evaluated secondary fake model, then return an explicit unavailable result.",
     "owner": "developer-platform-oncall",
     "bounded_recovery": {
+      "test_ids": ["test_examples.ResilienceTests.test_exhaustion_is_explicit", "test_examples.ResilienceTests.test_unexpected_provider_error_uses_secondary", "test_examples.ResilienceTests.test_fallback_receives_only_remaining_total_budget"],
       "status": "enforced",
       "rationale": "A single monotonic deadline bounds both adapters and all provider exceptions degrade explicitly.",
       "evidence": ["examples/resilience/correct.py", "tests/test_examples.py"]
@@ -143,6 +145,7 @@
       "rationale": "Reference output bound that production adapters must enforce with their tokenizer."
     },
     "resource_bounds": {
+      "test_ids": ["test_examples.ResilienceTests.test_fallback_receives_only_remaining_total_budget"],
       "status": "enforced",
       "rationale": "Attempts and total elapsed time are bounded and generated code is never executed.",
       "evidence": ["examples/resilience/correct.py", "tests/test_examples.py"]
@@ -173,6 +176,7 @@
     },
     "slices": [],
     "uncertainty_control": {
+      "test_ids": ["test_examples.ResilienceTests.test_exhaustion_is_explicit", "test_examples.ResilienceTests.test_unexpected_provider_error_uses_secondary"],
       "status": "enforced",
       "rationale": "Invalid, exhausted, and exceptional outputs return an explicit unavailable result.",
       "evidence": ["examples/resilience/correct.py", "tests/test_examples.py"]
@@ -201,11 +205,13 @@
       "evidence": []
     },
     "sandbox": {
+      "test_ids": ["test_examples.ResilienceTests.test_unsafe_primary_uses_valid_secondary"],
       "status": "enforced",
       "rationale": "Generated code is parsed and screened but is never executed.",
       "evidence": ["examples/resilience/correct.py", "tests/test_examples.py"]
     },
     "audit": {
+      "test_ids": ["test_examples.ResilienceTests.test_unsafe_primary_uses_valid_secondary", "test_examples.ResilienceTests.test_exhaustion_is_explicit"],
       "status": "enforced",
       "rationale": "Route, degradation, and failure reason are returned as structured result fields.",
       "evidence": ["examples/resilience/correct.py", "tests/test_examples.py"]

@@ -69,23 +69,27 @@
   },
   "traceability": {
     "prompt_versioning": {
+      "test_ids": ["test_examples.UtilityTests.test_measured_reference_sequence"],
       "status": "enforced",
       "rationale": "Policy version participates in routing and every reusable cache key.",
       "evidence": ["examples/unit-economics/correct.py", "tests/test_examples.py"]
     },
     "input_provenance": {
+      "test_ids": ["test_examples.UtilityTests.test_measured_reference_sequence"],
       "status": "enforced",
       "rationale": "Normalized questions are scoped by tenant, locale, and policy version.",
       "evidence": ["examples/unit-economics/correct.py", "tests/test_examples.py"]
     },
     "input_provenance_method": "privacy_safe_snapshot",
     "source_provenance": {
+      "test_ids": ["test_examples.UtilityTests.test_measured_reference_sequence"],
       "status": "enforced",
       "rationale": "Answers identify the published FAQ question used as their source.",
       "evidence": ["examples/unit-economics/correct.py", "tests/test_examples.py"]
     },
     "source_provenance_method": "source_identifier",
     "tool_event_logging": {
+      "test_ids": ["test_examples.UtilityTests.test_measured_reference_sequence", "test_examples.UtilityTests.test_generated_answer_is_not_reused"],
       "status": "enforced",
       "rationale": "The answer route identifies exact lookup, semantic lookup, cache, or generation.",
       "evidence": ["examples/unit-economics/correct.py", "tests/test_examples.py"]
@@ -108,6 +112,7 @@
     "fallback": "Return a matched published FAQ or an explicit unsupported answer.",
     "owner": "commerce-support-oncall",
     "bounded_recovery": {
+      "test_ids": ["test_examples.UtilityTests.test_generated_answer_is_not_reused"],
       "status": "enforced",
       "rationale": "Routing is deterministic and generated answers are never cached as authoritative policy.",
       "evidence": ["examples/unit-economics/correct.py", "tests/test_examples.py"]
@@ -143,6 +148,7 @@
       "rationale": "The fake generator enforces this deterministic whitespace-token bound."
     },
     "resource_bounds": {
+      "test_ids": ["test_examples.UtilityTests.test_measured_reference_sequence", "test_examples.UtilityTests.test_reference_output_token_limit_is_enforced"],
       "status": "enforced",
       "rationale": "Cache lifetime, route count, generator use, and reference-token output are bounded.",
       "evidence": ["examples/unit-economics/correct.py", "tests/test_examples.py"]
@@ -173,6 +179,7 @@
     },
     "slices": [],
     "uncertainty_control": {
+      "test_ids": ["test_examples.UtilityTests.test_generated_answer_is_not_reused"],
       "status": "enforced",
       "rationale": "Context-dependent questions bypass reusable cache and unsupported answers remain unverified.",
       "evidence": ["examples/unit-economics/correct.py", "tests/test_examples.py"]
@@ -183,6 +190,7 @@
       "evidence": []
     },
     "oversight": {
+      "test_ids": ["test_examples.UtilityTests.test_measured_reference_sequence", "test_examples.UtilityTests.test_generated_answer_is_not_reused"],
       "status": "enforced",
       "rationale": "Published source identity and generated-unverified status remain visible to the caller.",
       "evidence": ["examples/unit-economics/correct.py", "tests/test_examples.py"]
@@ -201,11 +209,13 @@
       "evidence": []
     },
     "sandbox": {
+      "test_ids": ["test_examples.UtilityTests.test_measured_reference_sequence"],
       "status": "enforced",
       "rationale": "Only a read-only in-memory published FAQ adapter is exposed.",
       "evidence": ["examples/unit-economics/correct.py", "tests/test_examples.py"]
     },
     "audit": {
+      "test_ids": ["test_examples.UtilityTests.test_measured_reference_sequence"],
       "status": "enforced",
       "rationale": "Tenant, locale, policy version, route, and source question are observable.",
       "evidence": ["examples/unit-economics/correct.py", "tests/test_examples.py"]

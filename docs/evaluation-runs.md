@@ -77,6 +77,23 @@ trust add src/router.py --runner pytest
 
 Review the collected node IDs in the draft. A case such as `tests/test_router.py::test_route[unknown]` has its own outcome. The adapter observes setup, call and teardown. An absent, skipped or expected-failing test cannot satisfy a required pass. A failure elsewhere in the suite still fails the declared command. Existing unittest manifests retain their original commands.
 
+## Inspect a profile before starting a model
+
+```sh
+trust eval preflight components/support-ticket-triage/trust.yaml --profile offline
+trust eval preflight components/support-ticket-triage/trust.yaml --profile offline --collect
+```
+
+Preflight validates the selected profile, checks the runner, looks for missing local test files and simple imports, and stages the declared inputs in a temporary directory. It creates no run and never starts the producer. Static inspection cannot resolve dynamic imports or confirm model access. The optional `--collect` imports project code and runs collection hooks in that copy. Use it only with trusted tests. It checks the required IDs without running test methods.
+
+A normal evaluation also checks for omitted inputs before calling the producer. A single run, comparison or runtime claim resolves the selected profile's external files. Project-wide lint and checks still validate every profile. Editing the shared manifest itself changes its digest for all profiles.
+
+## Protect test parameters
+
+Use neutral `ids=` labels in pytest before collecting real data. `trust add` warns about recognizable sensitive strings but writes exact test IDs in the local draft so execution still works. `trust doctor --privacy` checks manifests, separate test bindings, saved results, protocols and Git visibility of raw runs. It fails on suspected sensitive metadata. It does not scan every source file, inspect Git history or sanitize local runs.
+
+CLI diagnostics, JSON and SARIF mask recognized addresses, home paths and common credentials. Parameter groups containing a match get a stable pseudonym. Treat the output as potentially sensitive. Pattern matching misses arbitrary names and secrets, and hashes of predictable values can be guessed. Keep raw runs, verbose logs and unreviewed drafts private.
+
 ## Generate and verify
 
 ```sh

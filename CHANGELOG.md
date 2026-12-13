@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [0.2.6] - 2026-12-13
+
+- Verify case coverage, labels and slice membership against reviewed datasets. Report missing and extra cases in CI and show coverage in comparisons.
+- Ship the [protocol 1.0 schema](schema/protocol.schema.json). Reject misspelled gate options, unknown scorers and inconsistent definitions for shared measurements.
+- Add `trust eval preflight` and optional isolated test collection. Resolve only the selected profile's external files when verifying a run.
+- Report explicit, inferred and artifact-only control bindings. Add `--require-explicit-controls` for high and critical consequence tiers.
+- Add `trust doctor --privacy`, mask recognized private test parameters in reports and correct strict checks for generated prose.
+- Retire outstanding SQLite permits without a stored revision and preserve operation receipts. Read the [upgrade guide](docs/migration-0.2.md) before opening older stores.
+
 ## [0.2.5] - 2026-12-13
 
 - Bind result 1.2 to metric definitions and slice membership. Older 1.1 evidence remains readable. Use `--require-measurements` to require the new format.

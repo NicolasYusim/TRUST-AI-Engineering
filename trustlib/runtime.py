@@ -49,12 +49,34 @@ class TicketRuntime:
         self.db = sqlite3.connect(database, timeout=15, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
-        self.db.executescript(SCHEMA)
-        # Migrate old stores once under the same lock used for grants and writes.
-        with self.transaction():
-            for table, field in (("tickets", "revision"), ("permits", "ticket_revision")):
-                if field not in {row["name"] for row in self.db.execute(f"PRAGMA table_info({table})")}:
-                    self.db.execute(f"ALTER TABLE {table} ADD COLUMN {field} INTEGER NOT NULL DEFAULT 0")
+        try:
+            with self.transaction():
+                self._migrate()
+        except BaseException:
+            self.close()
+            raise
+
+    def _migrate(self):
+        version = self.db.execute("PRAGMA user_version").fetchone()[0]
+        if version > 1:
+            raise ValueError("unsupported ticket store version")
+        if version == 1:
+            return
+        # executescript would commit the transaction before running the DDL.
+        for statement in SCHEMA.split(";"):
+            if statement.strip():
+                self.db.execute(statement)
+        missing_revision = False
+        for table, field, default in (("tickets", "revision", 0), ("permits", "ticket_revision", -1)):
+            if field not in {row["name"] for row in self.db.execute(f"PRAGMA table_info({table})")}:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {field} INTEGER NOT NULL DEFAULT {default}")
+                missing_revision = True
+        if missing_revision:
+            outstanding = self.db.execute("SELECT id FROM permits WHERE consumed=0").fetchall()
+            self.db.execute("UPDATE permits SET consumed=1 WHERE consumed=0")
+            for row in outstanding:
+                self._log("permit_invalidated", row["id"], "ticket revision unavailable at migration")
+        self.db.execute("PRAGMA user_version=1")
 
     def close(self):
         self.db.close()

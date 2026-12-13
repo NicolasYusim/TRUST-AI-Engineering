@@ -7,7 +7,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,7 +18,8 @@ from .framework import COMPARATORS, _load_repository_specs, _run_adapter, _verif
 from .schema import load_json_yaml, repository_file, sha256_file, strict_json, validate_schema
 from .reporting import runner_detail
 from .policy import installed_specs_root, spec_root
-from .protocol import gate_results, profile_contract
+from .protocol import assessment, profile_contract
+from .preflight import check_inputs, check_interpreter, copy_inputs
 from .workspace import run_warning
 
 
@@ -60,12 +60,16 @@ def specification(root, manifest_path, profile_name=None):
     manifest_path = path.relative_to(root.resolve()).as_posix()
     manifest = load_json_yaml(path, root)
     schema, policy, exceptions = _load_repository_specs(root)
-    problems = lint_manifest(path, schema, policy, root=root, exception_schema=exceptions, check_observed=False)
+    # Validate the manifest as a whole, but resolve only this profile's external files.
+    evaluation = manifest.get("evaluation") if isinstance(manifest, dict) else None
+    generation = evaluation.get("generation") if isinstance(evaluation, dict) else None
+    selected = profile_name or (generation.get("default") if isinstance(generation, dict) else None)
+    problems = lint_manifest(path, schema, policy, root=root, exception_schema=exceptions,
+                             check_observed=False, selected_profile=selected)
     if not problems:
         problems.extend(_verify_exceptions(manifest, policy, root, manifest_path))
     if problems:
         raise ValueError("\n".join(problems))
-    generation = manifest["evaluation"].get("generation")
     if not generation:
         raise ValueError("component has no evaluation.generation declaration")
     name = profile_name or generation["default"]
@@ -83,13 +87,32 @@ def specification(root, manifest_path, profile_name=None):
             "command": command, "test_ids": tests, "gates": gates}
 
 
-def decision(spec, evidence, outcomes):
+def preflight(root, manifest_path, name=None, *, collect=False):
+    spec = specification(root, manifest_path, name)
+    check_inputs(root, spec)
+    with tempfile.TemporaryDirectory(prefix="trust-preflight-") as work:
+        checkout = Path(work) / "inputs"
+        copy_inputs(root, spec, checkout)
+        check_interpreter(spec["command"], work)
+        if collect:
+            command = list(spec["command"])
+            if command[2] == "pytest":
+                command[3:3] = ["--collect-only", "-q"]
+            ids, errors = _run_adapter(tuple(command), checkout, collect=True)
+            if errors or len(set(ids)) != len(ids) or set(spec["test_ids"]) - set(ids):
+                raise ValueError("isolated collection failed or omitted required test IDs. Review protocol inputs.")
+    return spec
+
+
+def decision(spec, evidence, outcomes, *, root=None):
     if not isinstance(outcomes, dict):
         raise ValueError("invalid test outcomes")
     if not isinstance(evidence, dict) or not isinstance(evidence.get("values"), dict):
         raise ValueError("producer did not report a metrics mapping")
-    failed = []
-    for key, result in gate_results(spec, evidence).items():
+    results, _, failed = assessment(root, spec, evidence)
+    for key, result in results.items():
+        if result["actual"] is None:
+            continue
         actual = result["actual"]
         if actual != result["reported"]:
             failed.append(f"{key}: reported value differs from {result['scorer']} score")
@@ -127,6 +150,7 @@ def warn_before_saving(root):
 
 def generate(root, manifest_path, name=None):
     spec = specification(root, manifest_path, name)
+    check_inputs(root, spec)
     approval = approval_digest(root, manifest_path)
     warn_before_saving(root)
     run_id = str(uuid.uuid4())
@@ -141,12 +165,8 @@ def generate(root, manifest_path, name=None):
     try:
         with tempfile.TemporaryDirectory(prefix="trust-evaluation-") as work:
             checkout = Path(work) / "inputs"
-            for relative, expected in spec["subject_inputs"].items():
-                target = checkout / relative
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(local_file(root, relative), target)
-                if sha256_file(target) != expected:
-                    raise ValueError(f"input changed while preparing the run: {relative}")
+            copy_inputs(root, spec, checkout)
+            check_interpreter(spec["command"], work)
             producer = local_file(checkout, spec["producer"])
             request = {**spec, "run_id": run_id, "root": str(checkout)}
             proc = subprocess.run([sys.executable, str(producer)], cwd=work, input=json.dumps(request),
@@ -159,7 +179,7 @@ def generate(root, manifest_path, name=None):
             except (ValueError, RecursionError) as exc:
                 runner_detail(str(exc))
                 raise ValueError("evaluation producer returned invalid JSON") from exc
-            decision(spec, evidence, {})  # Validate observations before starting contract tests.
+            decision(spec, evidence, {}, root=root)  # Validate observations before starting contract tests.
             # Published Codex evidence identifies the adapter without fingerprinting its host.
             adapter = evidence.get("adapter")
             if isinstance(adapter, str) and adapter.startswith("codex-cli "):
@@ -177,7 +197,7 @@ def generate(root, manifest_path, name=None):
                 raise ValueError("evaluation runner did not complete: " + "; ".join(errors))
             if approval_digest(root, manifest_path) != approval:
                 raise ValueError("exception approval changed during evaluation")
-            failures = decision(spec, evidence, outcomes) + errors
+            failures = decision(spec, evidence, outcomes, root=root) + errors
             record.update(evidence=evidence, outcomes=outcomes, runner_errors=errors, failures=failures,
                           status="failed" if failures else "passed")
     except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
@@ -260,7 +280,7 @@ def _verify_measurement(root, manifest_path, run_id, expected_profile=None):
                    if isinstance(previous, dict) and previous.get(name) != value]
         detail = ". Changed inputs: " + ", ".join(changed) if changed else ""
         raise ValueError("run belongs to a different or stale configuration" + detail)
-    failures = decision(spec, record["evidence"], record["outcomes"]) + record["runner_errors"]
+    failures = decision(spec, record["evidence"], record["outcomes"], root=root) + record["runner_errors"]
     if record["status"] != ("failed" if failures else "passed") or failures != record["failures"]:
         raise ValueError("recorded decision differs from verified evidence")
     return record

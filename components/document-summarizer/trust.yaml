@@ -69,17 +69,20 @@
   },
   "traceability": {
     "prompt_versioning": {
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
       "status": "enforced",
       "rationale": "Instruction identifier and content-addressed instruction artifact are recorded.",
       "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
     },
     "input_provenance": {
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
       "status": "enforced",
       "rationale": "The input document is retained behind a content-addressed artifact reference.",
       "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
     },
     "input_provenance_method": "artifact_reference",
     "source_provenance": {
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
       "status": "enforced",
       "rationale": "The document source artifact is linked to the output trace.",
       "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
@@ -108,6 +111,7 @@
     "fallback": "Return the document without a generated summary and preserve the failure trace.",
     "owner": "document-oncall",
     "bounded_recovery": {
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
       "status": "enforced",
       "rationale": "The reference permits one call and exposes explicit failure semantics for production adapters.",
       "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
@@ -143,6 +147,7 @@
       "rationale": "Reference summary bound requiring a provider-specific tokenizer in production."
     },
     "resource_bounds": {
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
       "status": "enforced",
       "rationale": "The reference uses one call and a bounded concise-output contract.",
       "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
@@ -173,6 +178,7 @@
     },
     "slices": [],
     "uncertainty_control": {
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
       "status": "enforced",
       "rationale": "The trace guarantee is explicitly separated from summary correctness.",
       "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
@@ -183,6 +189,7 @@
       "evidence": []
     },
     "oversight": {
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
       "status": "enforced",
       "rationale": "Trace artifacts let an authorized reviewer reconstruct observable inputs and output.",
       "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
@@ -206,6 +213,7 @@
       "evidence": []
     },
     "audit": {
+      "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable"],
       "status": "enforced",
       "rationale": "Content-addressed input, instruction, output, model, and request references form the audit record.",
       "evidence": ["examples/traceability/correct.py", "tests/test_examples.py"]
