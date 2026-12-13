@@ -7,7 +7,7 @@ T.R.U.S.T. checks that saved AI evaluation results still match the files declare
 Install with Python 3.10 or later and try the offline demo.
 
 ```sh
-pipx install trust-ai
+pipx install trust-ai-engineering
 trust demo
 ```
 

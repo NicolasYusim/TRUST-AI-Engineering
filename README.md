@@ -20,16 +20,16 @@ We wrote the classifier and synthetic cases for this experiment using [Andrej Ka
 
 ## Quick start
 
-Install the tagged release with Python 3.10 or later, Git and pipx.
+Install [trust-ai-engineering from PyPI](https://pypi.org/project/trust-ai-engineering/) with Python 3.10 or later and pipx.
 
 ```sh
-pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.1'
+pipx install trust-ai-engineering
 trust demo
 ```
 
 The offline demo uses a small linear classifier and the same four cases and two tests as the micrograd experiment. It creates a temporary project, changes the weights, checks the old evidence and evaluates again. The middle failure is expected. The demo exits successfully only when the whole sequence works. No API keys are needed.
 
-Already have a checkout? Run `./trust demo` directly. The full [micrograd replay](case-studies/external/micrograd/README.md) uses a pinned upstream checkout.
+Upgrading from a Git installation? Follow the [migration guide](docs/migration-0.2.md). From a checkout, run `./trust demo` directly. The full [micrograd replay](case-studies/external/micrograd/README.md) uses a pinned upstream checkout.
 
 ## Use in your own repository
 
@@ -54,7 +54,7 @@ See a [completed manifest](case-studies/external/micrograd/trust.yaml) and the [
 Add the [GitHub Action](docs/github-action.md) after checkout, Python setup and project dependency installation.
 
 ```yaml
-- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.1
+- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.2
   with:
     sarif: 'true'
 ```

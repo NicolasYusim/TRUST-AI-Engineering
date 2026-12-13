@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.2.2] - 2026-12-13
+
+- Install T.R.U.S.T. from PyPI with `pipx install trust-ai-engineering`. The executable remains `trust`. [Upgrade an existing installation](docs/migration-0.2.md)
+- Bundle the schemas, risk policy and offline demo under the new distribution name. Check the wheel and source metadata before upload.
+- Existing manifests and saved results need no migration from 0.2.1.
+
 ## [0.2.1] - 2026-12-13
 
 - Run `trust demo` offline to see two passing tests, a changed model and a stale evaluation, then record the new result in a temporary project.

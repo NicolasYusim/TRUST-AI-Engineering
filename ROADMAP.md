@@ -11,7 +11,7 @@ in name only.
 
 ## Now — install, initialize, and fail usefully
 
-### Existing-repository bootstrap — in progress
+### Existing-repository bootstrap — implemented
 
 - [x] Package the CLI so a local checkout is installable with `pipx install .`.
 - [x] Add `trust init` to create the minimum project configuration and CI-ready
@@ -21,8 +21,7 @@ in name only.
 - [x] Make `trust check` run from the target project root.
 - [x] Ship an offline model change demo, explicit dependencies and a draft review guide.
 - [x] Prepare a manual release workflow with archive metadata checks.
-- [ ] Publish the `trust-ai` package so `pipx install trust-ai` works without a
-  source checkout.
+- [x] Install from [PyPI](https://pypi.org/project/trust-ai-engineering/) with `pipx install trust-ai-engineering`.
 
 **Ready when:** a new project can install, initialize, add one AI component, and
 receive a component-level pass/fail result in two minutes from a clean checkout.

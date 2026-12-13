@@ -66,13 +66,13 @@ def _initialized(root: Path) -> bool:
 def _installed_specs_root() -> Path:
     candidates = (
         ROOT,
-        Path(sysconfig.get_path("data")) / "share/trust-ai",
+        Path(sysconfig.get_path("data")) / "share/trust-ai-engineering",
     )
     for candidate in candidates:
         if all((candidate / relative).is_file() for relative in SPEC_FILES):
             return candidate
     raise FileNotFoundError(
-        "T.R.U.S.T. schema and policy files are missing. Reinstall trust-ai."
+        "T.R.U.S.T. schema and policy files are missing. Reinstall trust-ai-engineering."
     )
 
 

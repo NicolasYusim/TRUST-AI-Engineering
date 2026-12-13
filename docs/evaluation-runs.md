@@ -33,7 +33,7 @@ Store the run ID in CI configuration outside the manifest, whose digest is itsel
 
 ## pytest
 
-Install pytest in the project interpreter used by the suite. The optional package extra is `trust-ai[pytest]`. From an initialized project, collect a pytest draft with:
+Install pytest in the project interpreter used by the suite. The optional package extra is `trust-ai-engineering[pytest]`. From an initialized project, collect a pytest draft with:
 
 ```sh
 trust add src/router.py --runner pytest

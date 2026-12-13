@@ -4,7 +4,7 @@ build-backend = "_build_backend"
 backend-path = ["."]
 
 [project]
-name = "trust-ai"
+name = "trust-ai-engineering"
 dynamic = ["version"]
 description = "Check that AI evaluations match the code, models and tests in your repository."
 readme = "docs/pypi.md"
@@ -41,25 +41,25 @@ packages = ["trustlib"]
 version = {attr = "trustlib.__version__"}
 
 [tool.setuptools.data-files]
-"share/trust-ai/schema" = [
+"share/trust-ai-engineering/schema" = [
   "schema/trust.schema.json",
   "schema/exception.schema.json"
 ]
-"share/trust-ai/policies" = ["policies/risk-tiers.yaml"]
-"share/trust-ai/case-studies/external/micrograd" = [
+"share/trust-ai-engineering/policies" = ["policies/risk-tiers.yaml"]
+"share/trust-ai-engineering/case-studies/external/micrograd" = [
   "case-studies/external/micrograd/trust.yaml"
 ]
-"share/trust-ai/case-studies/external/micrograd/overlay" = [
+"share/trust-ai-engineering/case-studies/external/micrograd/overlay" = [
   "case-studies/external/micrograd/overlay/evaluation.py",
   "case-studies/external/micrograd/overlay/model.json"
 ]
-"share/trust-ai/case-studies/external/micrograd/overlay/tests" = [
+"share/trust-ai-engineering/case-studies/external/micrograd/overlay/tests" = [
   "case-studies/external/micrograd/overlay/tests/test_classifier.py"
 ]
-"share/trust-ai/case-studies/external/micrograd/overlay/docs/runbooks" = [
+"share/trust-ai-engineering/case-studies/external/micrograd/overlay/docs/runbooks" = [
   "case-studies/external/micrograd/overlay/docs/runbooks/classifier.md"
 ]
-"share/trust-ai/case-studies/external/micrograd/overlay/docs/threat-models" = [
+"share/trust-ai-engineering/case-studies/external/micrograd/overlay/docs/threat-models" = [
   "case-studies/external/micrograd/overlay/docs/threat-models/classifier.md"
 ]
 
