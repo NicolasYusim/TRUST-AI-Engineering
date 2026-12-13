@@ -24,7 +24,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/NicolasYusim/TRUST-AI-Engineering"
+Homepage = "https://nicolasyusim.github.io/TRUST-AI-Engineering/"
+Repository = "https://github.com/NicolasYusim/TRUST-AI-Engineering"
 Documentation = "https://github.com/NicolasYusim/TRUST-AI-Engineering#quick-start"
 Issues = "https://github.com/NicolasYusim/TRUST-AI-Engineering/issues"
 

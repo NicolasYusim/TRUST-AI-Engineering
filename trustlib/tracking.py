@@ -1,5 +1,7 @@
 """Minimal file freshness plus real tests. This mode makes no control claims."""
 
+import hashlib
+import re
 from pathlib import Path
 
 from .evidence import tests_for_file
@@ -47,6 +49,21 @@ def _command(root, tests, runner):
     raise ValueError("unknown tracking runner")
 
 
+def portable_id(test):
+    """Keep the pytest module and function, pin the full parameter group by digest."""
+    name, sep, parameters = test.partition("[")
+    if "::" not in name or not sep or re.fullmatch(r"sha256-[0-9a-f]{64}\]", parameters):
+        return test
+    return name + "[sha256-" + hashlib.sha256(parameters.encode()).hexdigest() + "]"
+
+
+def stable_ids(ids, tests, runner):
+    # A single tests/ file used discovery with tests/ as the implicit import root.
+    if runner == "unittest" and len(tests) == 1 and Path(tests[0]).parent == Path("tests"):
+        return ["tests." + i for i in ids]
+    return [portable_id(i) for i in ids]
+
+
 def scope(entry):
     if not isinstance(entry, dict) or set(entry) != {"tests", "dependencies", "runner", "test_ids", "inputs"}:
         raise ValueError("invalid tracked target")
@@ -58,7 +75,8 @@ def scope(entry):
     if (not entry["tests"] or not entry["test_ids"] or not isinstance(entry["inputs"], dict)
             or entry["runner"] not in ("unittest", "pytest")):
         raise ValueError("invalid tracked scope")
-    return {k: entry[k] for k in ("tests", "dependencies", "runner", "test_ids")}
+    return dict(tests=entry["tests"], dependencies=entry["dependencies"], runner=entry["runner"],
+                test_ids=[portable_id(i) for i in entry["test_ids"]])
 
 
 def _prepare(root, name, entry):
@@ -96,22 +114,27 @@ def track(root, args):
     if runner == "pytest":
         collect[3:3] = ["--collect-only", "-q"]
     ids, errors = _run_adapter(tuple(collect), root, collect=True)
+    ids = [portable_id(i) for i in ids]
     if errors or not ids or len(set(ids)) != len(ids) or sensitive(ids):
         raise ValueError("expected unique, public test IDs from successful collection")
     entry = dict(tests=tests, dependencies=dependencies, runner=runner, test_ids=ids, inputs=files)
     if old:
+        previous_ids = set(stable_ids(old["test_ids"], old["tests"], old["runner"]))
+        current_ids = set(stable_ids(ids, tests, runner))
         for key, items in scope(entry).items():
             before, after = old[key], items
+            if key == "test_ids":
+                before, after = previous_ids, current_ids
             if key == "runner":
                 before, after = [before], [after]
             for sign, change in (("-", set(before) - set(after)), ("+", set(after) - set(before))):
                 for item in sorted(change):
                     emit(f"{sign} {key} {item}")
-        if not args.replace_scope and set(old["test_ids"]) - set(ids):
+        if not args.replace_scope and previous_ids - current_ids:
             raise ValueError("removing test IDs requires --refresh --replace-scope and explicit tests")
     command = _prepare(root, args.path, entry)
     outcomes, errors = _run_adapter(command, root)
-    if errors or outcomes != dict.fromkeys(ids, "passed"):
+    if errors or len(outcomes) != len(ids) or {portable_id(i): s for i, s in outcomes.items()} != dict.fromkeys(ids, "passed"):
         raise ValueError("tracked tests failed, changed or did not all pass")
     if (files != _inputs(root, args.path, tests, dependencies)
             or (digest(load_tracks(root)) if path.exists() else None) != previous):
@@ -135,8 +158,7 @@ def inspect_tracks(root, report=None):
             report["tracked"][name] = state
         rule = "TrackedConfiguration"
         try:
-            scope(entry)
-            ids = entry["test_ids"]
+            ids = scope(entry)["test_ids"]
             state.update(required_tests=dict.fromkeys(ids, "not_run"), fingerprint=digest(entry["inputs"]))
             rule = "TrackedInputMissing"
             files = _inputs(root, name, entry["tests"], entry["dependencies"])
@@ -151,6 +173,7 @@ def inspect_tracks(root, report=None):
                 rule = "TrackedTestFailed"
                 report["commands_run"] += 1
                 outcomes, problems = _run_adapter(command, root)
+                outcomes = {portable_id(i): s for i, s in outcomes.items()}
                 state["required_tests"] = {i: outcomes.get(i, "missing") for i in ids}
                 if problems or outcomes != dict.fromkeys(ids, "passed"):
                     raise ValueError("tracked tests failed, changed or did not all pass")

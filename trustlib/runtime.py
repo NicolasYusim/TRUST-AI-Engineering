@@ -106,6 +106,9 @@ class TicketRuntime:
         verification = {}
         record = verify_run(self.root, manifest, run_id, allowed_signers=self.allowed_signers,
                             signature_mode=self.signature_mode, verification=verification)
+        # The v3 store pins verification semantics. A report also describes its file location.
+        for field in ("source", "run_sha256", "approval_digest", "policy_checks", "applied_checks"):
+            verification.pop(field, None)
         return record, json.dumps(verification, sort_keys=True)
 
     def _requirements(self, revision):

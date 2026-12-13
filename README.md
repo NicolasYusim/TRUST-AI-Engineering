@@ -10,6 +10,10 @@ Try the demo with [uv](https://docs.astral.sh/uv/guides/tools/). It runs offline
 uvx --from trust-ai-engineering trust demo
 ```
 
+[![Double the weights. All four labels stay correct, both tests pass and the old evaluation fails. Re-evaluation restores the match.](assets/demo.gif)](https://nicolasyusim.github.io/TRUST-AI-Engineering/)
+
+[Try the interactive replay](https://nicolasyusim.github.io/TRUST-AI-Engineering/#demo) · [Compare three experiments](https://nicolasyusim.github.io/TRUST-AI-Engineering/#experiments) · [Watch the 20-second demo](https://github.com/NicolasYusim/TRUST-AI-Engineering/releases/download/v0.3.0/trust-0.3.0.mp4)
+
 In our [micrograd experiment](case-studies/external/micrograd/README.md), we doubled a classifier's weights from `[1, -1]` to `[2, -2]`. All four labels stayed the same. Both tests passed. The saved result still described the original model.
 
 | Check | Original weights | Doubled weights | After re-evaluation |
@@ -40,7 +44,7 @@ The offline demo uses a small linear classifier and the same four cases and two 
 To install this GitHub release directly, use the tagged source.
 
 ```sh
-pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.9'
+pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.3.0'
 trust --version
 ```
 
@@ -68,6 +72,8 @@ trust init --minimal
 trust track model.json --tests tests/test_model.py
 trust check
 ```
+
+Run `trust explain model.json` to see the previous and current hashes and the evidence they affect. Check staged text with `trust privacy --staged` before publishing. See [diagnostics and external results](docs/diagnostics.md) for timeouts, run selection and imports from Promptfoo and DeepEval.
 
 Review and commit `.trust/track.json`. Changing a file breaks the check even if its tests still pass. To accept a reviewed change, run `trust track model.json --refresh`. This keeps the runner, dependencies and required tests. Pin the scope with `trust inventory` and `trust check --require-inventory`. Include local helpers and configuration with repeatable `--dependency FILE`. Use `--runner pytest` for pytest. Tracking records hashes and passing test IDs. It makes no claims about accuracy, controls or approvals. [Tracking and upgrades](docs/migration-0.2.md#from-028)
 
@@ -98,7 +104,7 @@ If automatic discovery misses tests behind a public API, supply one `--tests FIL
 Add the [GitHub Action](docs/github-action.md) after checkout, Python setup and project dependency installation.
 
 ```yaml
-- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.9
+- uses: NicolasYusim/TRUST-AI-Engineering@v0.3.0
   with:
     sarif: 'true'
     public: 'true'

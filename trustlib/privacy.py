@@ -15,7 +15,7 @@ SENSITIVE = re.compile(
     r"|(?:https?|wss?)://[^\s\]\x22\x27]*[?&](?:sig|signature|token|key|auth|access_token|x-amz-signature)=[^\s\]\x22\x27]+"
     r"|(?:https?|wss?)://(?:localhost|[\w.-]+\.(?:local|internal|private)|(?:127|10)\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(?:[:/?#]\S*)?"
     r"|(?:gh[pousr]_|github_pat_|pypi-|sk-)[a-z0-9_-]{16,}"
-    r"|(?:password|api[_-]?key|secret|access[_-]?token|token|signature|sig|x-amz-signature|session[_-]?id|cookie|auth|private[_-]?key)\s*[=:]\s*[^\s&\]\"']+"
+    r"|(?:password|api[_-]?key|secret|access[_-]?token|token|signature|sig|x-amz-signature|session[_-]?id|cookie|auth|private[_-]?key)[\"']?\s*[=:]\s*(?:\"[^\"\n]+\"|'[^'\n]+'|[^\s&\]\"']+)"
     r"|bearer\s+[\w.+/=-]{8,}"
     r"|[a-z][\w+.-]*://[^\s/:]+:[^\s@]+@"
     r"|-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----",

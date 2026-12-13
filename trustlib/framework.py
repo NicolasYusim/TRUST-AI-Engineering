@@ -3,16 +3,16 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
-import os
 import re
-import subprocess
+import subprocess  # Compatibility for callers patching framework.subprocess.run.
 import unicodedata
-import tempfile
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from .reporting import Finding, runner_detail
+from .reporting import Finding
+from .execution import _run_adapter
+from .decisions import extra_failures, metric_error
 from .policy import SPEC_FILES, check_config, load_policy, spec_root, validate_policy, same_setting
 from .evidence import (
     check_measurements, control_tests, fingerprint_errors, measurement_contracts, subject_fingerprint, subject_paths,
@@ -27,7 +27,6 @@ from .schema import (
     relative_label,
     repository_file,
     sha256_file,
-    strict_json,
     validate_schema,
 )
 
@@ -730,7 +729,7 @@ def _evaluation_contract_errors(manifest: dict[str, Any], check_observed: bool =
 
     for metric in [*metrics.values(), *evaluation["slices"]]:
         for field in ("observed", "threshold"):
-            if problem := unit_error(metric[field], metric["unit"]):
+            if problem := unit_error(metric[field], metric["unit"]) or metric_error(metric["result_key"], metric[field]):
                 errors.append(f"$.evaluation: {metric['result_key']} {field} {problem}")
     populations = {_identity(suite["population"])}
     results = {m["result_key"] for m in metrics.values()}
@@ -1156,7 +1155,7 @@ def _verify_evaluation(
             if problem:
                 errors.append(f"{label}: {field}: {problem}")
                 continue
-            if problem := unit_error(result, metric["unit"]):
+            if problem := unit_error(result, metric["unit"]) or metric_error(key, result):
                 errors.append(f"{label}: {field}: evidence result {problem}")
                 continue
             if not math.isclose(result, metric["observed"], rel_tol=1e-12, abs_tol=1e-12):
@@ -1364,40 +1363,6 @@ def _run_unittest(command: tuple[str, ...], root: Path) -> tuple[dict, list[str]
     return _run_adapter(command, root)
 
 
-def _run_adapter(command: tuple[str, ...], root: Path, *, collect: bool = False, env=None):
-    if env is None and "TRUST_EVAL_RESULT" in os.environ:
-        # Only a fresh evaluation supplies its own isolated observation file.
-        env = os.environ.copy()
-        del env["TRUST_EVAL_RESULT"]
-    backend = command[2]
-    runner = Path(__file__).with_name(f"{backend}_runner.py")
-    options = ["collect" if collect else "run"]
-    with tempfile.TemporaryDirectory(prefix="trust-unittest-") as directory:
-        report = Path(directory) / "outcomes.json"
-        try:
-            result = subprocess.run(
-                [command[0], str(runner), str(report), *options, *command[3:]],
-                cwd=root, check=False, capture_output=True, text=True, errors="replace", timeout=60, env=env,
-            )
-        except subprocess.TimeoutExpired:
-            return {}, ["evaluation command timed out after 60s"]
-        except OSError as exc:
-            runner_detail(str(exc))
-            return {}, ["cannot start evaluation command"]
-        errors = []
-        if result.returncode:
-            runner_detail(result.stderr or result.stdout)
-            errors.append(f"evaluation command failed ({result.returncode})")
-        try:
-            outcomes = strict_json(report.read_text(encoding="utf-8"))
-            if not isinstance(outcomes, list if collect else dict):
-                raise ValueError("unexpected test report format")
-        except (OSError, ValueError) as exc:
-            runner_detail(str(exc))
-            return {}, errors + [f"evaluation command produced no valid {backend} report"]
-        return outcomes, errors
-
-
 def _saved_paths(manifest: dict) -> set[str]:
     artifacts = {manifest["evaluation"]["suite"]["evidence"]}
     for _, control in _control_entries(manifest):
@@ -1512,12 +1477,10 @@ def verify_components(
         for path, required in consumers.items():
             label = relative_label(path, root)
             findings[path].extend(Finding(f"{label}: {msg}", "TRUST.Runner", "$.evaluation.suite.command") for msg in run_errors)
-            if run_errors:
-                for test, status in outcomes.items():
-                    if test not in required and status in ("failed", "error", "duplicate", "unexpectedSuccess", "incomplete"):
-                        findings[path].append(Finding(f"{label}: additional suite test {test}: {status}",
-                                                      "TRUST.AdditionalTest", "$.evaluation.suite.command",
-                                                      actual=status, subject=test))
+            for test, status in extra_failures(required, outcomes):
+                findings[path].append(Finding(f"{label}: additional suite test {test}: {status}",
+                                              "TRUST.AdditionalTest", "$.evaluation.suite.command",
+                                              actual=status, subject=test))
             for test_id in required:
                 status = outcomes.get(test_id, "missing")
                 if records is not None:
@@ -1629,7 +1592,7 @@ def docs_errors(root: Path = ROOT) -> list[str]:
 
     link_pattern = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
     for path in sorted(root.rglob("*.md")):
-        if any(part.startswith(".") for part in path.relative_to(root).parts):
+        if any(part.startswith(".") or part == "node_modules" for part in path.relative_to(root).parts):
             continue
         for target in link_pattern.findall(path.read_text(encoding="utf-8")):
             clean = target.strip().split("#", 1)[0]

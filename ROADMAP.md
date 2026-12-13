@@ -93,10 +93,11 @@ The [micrograd replay](case-studies/external/micrograd/README.md) already exerci
 a release wheel on a pinned external checkout with four synthetic inputs.
 Independent adoption and the three-project milestone remain open.
 
-### Evaluation integrations — planned
+### Evaluation integrations — partial
 
-Explore importing reviewed Promptfoo and DeepEval results with explicit input
-fingerprints and test identities. Keep evidence production and verification separate.
+[Import local Promptfoo and DeepEval reports](docs/diagnostics.md) to get counts
+and a fingerprint of the export. Linking individual external results to reviewed
+model inputs and independently executed tests remains open.
 
 ### Framework examples — planned
 

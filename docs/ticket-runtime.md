@@ -39,7 +39,7 @@ Each permit also records the ticket revision. A successful transfer increments t
 
 ## Upgrading the store
 
-Stop older writers and back up the dedicated SQLite store before opening it with 0.2.9. The controller upgrades store versions 0 through 2 to `PRAGMA user_version=3` in one transaction. Keep older binaries away from an upgraded store.
+Stop older writers and back up the dedicated SQLite store before opening it with 0.3.0. The controller upgrades store versions 0 through 2 to `PRAGMA user_version=3` in one transaction. Keep older binaries away from an upgraded store.
 
 Version 2 could not distinguish a signed registration from an unsigned one. Migration retires its outstanding permits. All legacy claims need explicit re-registration under the intended trust settings before new work. Registering a legacy claim retires any remaining permits for it. Receipts, revocations and events survive the upgrade.
 

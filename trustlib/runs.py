@@ -11,9 +11,11 @@ import subprocess
 import sys
 import tempfile
 import uuid
+from contextvars import ContextVar
 from pathlib import Path
 
 from .evidence import subject_paths
+from .decisions import HARD_OUTCOMES, extra_failures
 from .framework import policy_requirements
 from .framework import COMPARATORS, _load_repository_specs, _run_adapter, _verify_exceptions, lint_manifest
 from .schema import load_json_yaml, repository_file, sha256_file, strict_json, validate_schema
@@ -111,9 +113,6 @@ def preflight(root, manifest_path, name=None, *, collect=False, imports=False):
     return spec
 
 
-HARD_OUTCOMES = {"failed", "error", "incomplete", "duplicate", "unexpectedSuccess", "xpass"}
-
-
 def decision(spec, evidence, outcomes, *, root=None, runner_errors=()):
     if not isinstance(outcomes, dict):
         raise ValueError("invalid test outcomes")
@@ -137,9 +136,7 @@ def decision(spec, evidence, outcomes, *, root=None, runner_errors=()):
     # Historical runners already recorded a nonzero exit in runner_errors.
     # Keep those failure lists reproducible, including their original order.
     if not runner_errors:
-        required = set(spec["test_ids"])
-        failed.extend(f"{name}: {status}" for name, status in sorted(outcomes.items())
-                      if name not in required and status in HARD_OUTCOMES)
+        failed.extend(f"{name}: {status}" for name, status in extra_failures(spec["test_ids"], outcomes))
     return failed
 
 
@@ -239,11 +236,22 @@ def generate(root, manifest_path, name=None):
 RUN_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
+RUN_SOURCE = ContextVar("run_source", default="auto")
+
+
 def run_path(root, run_id):
     if not RUN_ID.fullmatch(run_id):
         raise ValueError("invalid run ID")
     local = root / ".trust/runs" / run_id / "run.json"
-    path = local if local.exists() else root / "case-studies/runs" / (run_id + ".json")
+    published = root / "case-studies/runs" / (run_id + ".json")
+    mode = RUN_SOURCE.get()
+    if mode == "auto" and local.exists() and published.exists():
+        def identity(file):
+            data = load_json_yaml(local_file(root, file.relative_to(root).as_posix()), root)
+            return digest(data)
+        if identity(local) != identity(published):
+            raise ValueError("conflicting local and published records. Review both before selecting --run-source")
+    path = local if mode == "local" or (mode == "auto" and local.exists()) else published
     if not path.is_file():
         raise ValueError("run not found in .trust/runs or case-studies/runs")
     return local_file(root, path.relative_to(root).as_posix())
@@ -324,21 +332,31 @@ def enforce_scoring(gates, coverage, checks):
 def verify_run(root, manifest_path, run_id, *, expected_profile=None, allowed_signers=None,
                signature_mode="exact-commit", verification=None):
     record = _verify_measurement(root, manifest_path, run_id, expected_profile)
+    if verification is not None:
+        verification.update(run_sha256=record["sha256"], approval_digest=record.get("approval_digest"),
+                            source="local" if run_path(root, run_id).is_relative_to(root / ".trust") else "published")
     current = approval_digest(root, manifest_path)
     if current != record.get("approval_digest"):
         raise ValueError("exception approval changed or is unrecorded. Review with trust eval review")
     _, policy, _ = _load_repository_specs(root)
     manifest = load_json_yaml(local_file(root, manifest_path), root)
     checks = policy_requirements(manifest, policy, "required_run_checks")
+    if verification is not None:
+        verification.update(policy_checks=sorted(checks), policy_digest=digest(policy), applied_checks=[])
     if checks:
         gates, counts, _ = assessment(root, record["spec"], record["evidence"])
-        enforce_scoring(gates, counts, checks)
+        for check in sorted(checks - {"signature"}):
+            if verification is not None:
+                verification["applied_checks"].append(check)
+            enforce_scoring(gates, counts, {check})
     if allowed_signers is not None or signature_mode != "exact-commit":
         checks.add("signature")
     if verification is not None:
         verification.update(signature_verified=False, verification_mode="unsigned", checks=sorted(checks),
                             policy_digest=digest(policy))
     if "signature" in checks:
+        if verification is not None:
+            verification["applied_checks"].append("signature")
         from .provenance import verify_signature
         verify_signature(root, record, allowed_signers, mode=signature_mode, verification=verification)
     return record

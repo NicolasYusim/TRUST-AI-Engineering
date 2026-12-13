@@ -1,0 +1,54 @@
+"""Trace one repository path to its saved fingerprints without executing project code."""
+
+from pathlib import Path
+from .framework import _saved_suite, manifest_paths
+from .privacy import emit, sensitive
+from .schema import load_json_yaml, repository_file, sha256_file
+from .tracking import TRACK, load_tracks
+
+
+def explain(root, name):
+    if Path(name).is_absolute() or ".." in Path(name).parts or sensitive(name):
+        raise ValueError("select a public repository-relative file")
+    name = Path(name).as_posix()
+    file, error = repository_file(root, name)
+    current = None if error else sha256_file(file)
+    uses = []
+    if (root / TRACK).is_file():
+        for target, item in load_tracks(root)["targets"].items():
+            if name in item["inputs"]:
+                uses.append((target, TRACK, "tracked inputs", item["inputs"][name],
+                             f"Review and run trust track {target} --refresh."))
+    for path in manifest_paths(root):
+        manifest = load_json_yaml(path, root)
+        _saved_suite(path, root, manifest)
+        suite = manifest["evaluation"]["suite"]
+        fields = {"implementation." + k: v for k, v in manifest["implementation"].items()
+                  if k in ("code", "dependencies", "tests")}
+        fields["evaluation.suite.path"] = [suite["path"]]
+        fields["evaluation.slices"] = [s["cohort"]["path"] for s in manifest["evaluation"]["slices"] if "cohort" in s]
+        match = [key for key, values in fields.items() if name in values]
+        if not match:
+            continue
+        artifact, error = repository_file(root, suite["evidence"])
+        saved = None
+        if not error:
+            record = load_json_yaml(artifact, root)
+            fingerprint = record.get("subject_fingerprints", {}).get(manifest["component"], {})
+            saved = fingerprint.get("inputs", {}).get(name)
+        uses.append((manifest["component"], suite["evidence"], ", ".join(match), saved,
+                     "Repeat the saved evaluation and review the new result."))
+    if not uses:
+        raise ValueError("file is outside the saved and tracked fingerprints")
+    emit(name)
+    for owner, evidence, field, previous, action in uses:
+        previous = previous if isinstance(previous, str) and len(previous) == 64 and all(
+            c in "0123456789abcdef" for c in previous) else None
+        status = "MISSING" if not current else "UNBOUND" if not previous else "CURRENT" if previous == current else "STALE"
+        emit(f"Used by        {owner}\nDeclared in    {field}\nEvidence       {evidence}")
+        emit(f"Previous hash  {(previous or 'unknown')[:12]}\nCurrent hash   {(current or 'missing')[:12]}")
+        emit(f"Status         {status}")
+        if status != "CURRENT":
+            emit(action)
+    emit("This explains file identity only. Run trust check for the project decision.")
+    return 0

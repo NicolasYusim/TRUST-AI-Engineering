@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.3.0] - 2026-12-14
+
+- Check reserved metric ranges, additional test outcomes and project inputs across the whole check. Add [run selection, decision details and command timing](docs/diagnostics.md).
+- Extend tracked unittest suites without replacing their scope. Fingerprint pytest parameters in new tracking records and inventories. Scan staged text with `trust privacy --staged`.
+- Explain a changed file, check tracked targets with `trust coverage --strict` and optionally align paired cases by ID. Summarize Promptfoo and DeepEval exports with explicit provenance.
+- Replay the [model change](https://nicolasyusim.github.io/TRUST-AI-Engineering/) in the browser and explore three reproducible experiments. See the [upgrade notes](docs/migration-0.2.md#from-029).
+
 ## [0.2.9] - 2026-12-13
 
 - Keep malformed observations out of diagnostics. Check tracked data for privacy and identify inputs that need manual review.

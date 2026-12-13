@@ -37,6 +37,12 @@ def check_inventory(root, paths, required=False):
         return
     expected = load_json_yaml(file, root)
     actual = inventory(root, paths)
+    # Compare legacy cleartext pins in memory, never emit them on inventory refresh.
+    if isinstance(expected, dict) and isinstance(expected.get("tracked"), dict):
+        from .tracking import portable_id
+        for item in expected["tracked"].values():
+            if isinstance(item, dict) and isinstance(item.get("test_ids"), list):
+                item["test_ids"] = [portable_id(i) if isinstance(i, str) else i for i in item["test_ids"]]
     if isinstance(expected, dict):
         if expected.get("schema_version") == "1.0" and "tracked" in actual:
             if required:
@@ -167,34 +173,16 @@ def referenced_metadata(root, paths):
 
 
 def privacy_errors(root, paths):
-    for file in sorted(referenced_metadata(root, paths)):
+    from .inspection import inspect_file
+
+    files = referenced_metadata(root, paths)
+    if (root / ".trust/inventory.json").is_file():
+        files.add(root / ".trust/inventory.json")
+    for file in sorted(files):
         relative = file.relative_to(root).as_posix()
-        source, error = repository_file(root, relative)
-        if error:
-            yield "Cannot verify privacy of a referenced metadata file."
-            continue
-        if source.stat().st_size > 16 * 1024 * 1024:
-            yield f"{relative}: privacy scan skipped (over 16 MiB). Review separately."
-            continue
-        try:
-            text = source.read_text(encoding="utf-8")
-            if "\x00" in text:
-                raise UnicodeError
-        except UnicodeError:
-            yield f"{relative}: privacy scan skipped (binary or non-UTF-8). Review separately."
-            continue
-        try:
-            if source.suffix == ".jsonl":
-                private = any(sensitive(strict_json(line)) for line in text.splitlines() if line.strip())
-            elif source.suffix in (".yaml", ".json", ".yml") or text.lstrip().startswith(("{", "[")):
-                private = sensitive(strict_json(text))
-            else:
-                private = sensitive(text)
-        except (ValueError, RecursionError):
-            # Auxiliary files may be free-form text.
-            private = sensitive(text)
-        if private:
-            yield f"{relative} contains possibly sensitive metadata. Review test IDs and settings."
+        problem = inspect_file(root, relative)
+        if problem:
+            yield problem
 
 
 def evidence_warnings(root, path, manifest):

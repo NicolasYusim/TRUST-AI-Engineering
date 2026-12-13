@@ -7,3 +7,6 @@ build/
 dist/
 
 .trust/runs/
+
+web/node_modules/
+web/dist/

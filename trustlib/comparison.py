@@ -51,7 +51,7 @@ def summarize(record, root=None):
             "usd_per_correct_task": total_cost/correct if total_cost is not None and correct else None}
 
 
-def compare_runs(root, left_id, right_id, *, allowed_signers=None, signature_mode="exact-commit"):
+def compare_runs(root, left_id, right_id, *, allowed_signers=None, signature_mode="exact-commit", align_by_id=False):
     if left_id == right_id:
         raise ValueError("choose two different runs")
     records = []
@@ -65,7 +65,14 @@ def compare_runs(root, left_id, right_id, *, allowed_signers=None, signature_mod
             raise ValueError(f"incomparable runs: different {field}")
     summaries = [summarize(record, root) for record in records]
     a, b = (r["evidence"]["cases"] for r in records)
-    if [(r["id"], r["expected"], r["batch"]) for r in a] != [(r["id"], r["expected"], r["batch"]) for r in b]:
+    if align_by_id:
+        a, b = (sorted(rows, key=lambda row: row["id"]) for rows in (a, b))
+        if [(r["id"], r["expected"]) for r in a] != [(r["id"], r["expected"]) for r in b]:
+            raise ValueError("incomparable case identities or labels")
+        if [r["batch"] for r in a] != [r["batch"] for r in b]:
+            for summary in summaries:
+                summary.update(p95_batch_latency_ms=None, batch_comparison="disabled: different batching")
+    elif [(r["id"], r["expected"], r["batch"]) for r in a] != [(r["id"], r["expected"], r["batch"]) for r in b]:
         raise ValueError("incomparable case identities, labels, order or batching")
     disagreements = [{"id": x["id"], "expected": x["expected"], "left": x["predicted"], "right": y["predicted"]}
                      for x, y in zip(a, b) if x["predicted"] != y["predicted"]]
@@ -78,5 +85,5 @@ def compare_runs(root, left_id, right_id, *, allowed_signers=None, signature_mod
         conclusion = "Both met the gates with identical predictions. This cohort gives no quality preference."
     else:
         conclusion = "Both met the gates. Review paired disagreements, uncertainty, latency and available costs."
-    return {"schema_version": "1.0", "runs": summaries, "disagreements": disagreements, "conclusion": conclusion,
+    return {"schema_version": "1.0", "alignment": "id" if align_by_id else "ordered", "runs": summaries, "disagreements": disagreements, "conclusion": conclusion,
             "scope": "Paired outcomes on the recorded cohort. Intervals describe binomial sampling uncertainty only."}

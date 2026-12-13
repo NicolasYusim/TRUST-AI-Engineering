@@ -5,6 +5,7 @@ import operator
 import re
 from pathlib import Path
 
+from .decisions import metric_error, unit_error
 from .datasets import coverage, memberships, population, slice_bindings
 from .policy import installed_specs_root
 from .schema import load_json_yaml, repository_file, validate_schema
@@ -13,22 +14,6 @@ COMPARATORS = {">=": operator.ge, ">": operator.gt, "<=": operator.le, "<": oper
 PROFILE = r"[^=:\r\n]+"
 SCORERS = {"accuracy", "exact_match", "unsafe_route_rate", "review_rate"}
 DEFAULTS = {"metrics." + name: name for name in SCORERS}
-
-
-def unit_error(value, unit):
-    """Validate quantities independently of whether a particular gate passes."""
-    if type(value) not in (int, float) or not math.isfinite(value):
-        return "must be a finite number"
-    unit = unit.strip().lower()
-    maximum = {"ratio": 1, "percent": 100}.get(unit)
-    if maximum is not None and not 0 <= value <= maximum:
-        return f"outside [0, {maximum}]"
-    if unit in {"attempts", "effects", "tokens", "reference_tokens"}:
-        if value < 0 or value != int(value):
-            return "must be a nonnegative integer"
-    if unit in {"ms", "days", "usd", "usd/month"} and value < 0:
-        return "must be nonnegative"
-    return None
 
 
 def gates_for(evaluation, protocol):
@@ -122,6 +107,10 @@ def profile_contract(root, evaluation, name):
         if scorer == "unsafe_route_rate" and truth and not any(
                 truth[i] == review for i in groups.get(key, truth)):
             raise ValueError(f"{key}: unsafe_route_rate requires review cases")
+        if problem := metric_error(key, gate["threshold"]):
+            if key in DEFAULTS:
+                raise ValueError(f"{key}: case scorer threshold outside [0, 1]")
+            raise ValueError(f"{key}: threshold {problem}")
         expected = DEFAULTS.get(key)
         if expected and key in groups:
             raise ValueError(f"{key}: standard metrics require dataset scope. Use a distinct cohort key.")
@@ -209,7 +198,11 @@ def assessment(root, spec, evidence):
         reported = evidence["values"].get(key)
         if type(reported) not in (int, float) or not math.isfinite(reported):
             raise ValueError(f"missing or invalid observation: {key}")
+        if problem := metric_error(key, reported):
+            raise ValueError(f"{key}: observation {problem}")
         scorer = gate.get("scorer", DEFAULTS.get(key, "producer")) if truth is not None else scorer_for(key, gate, evidence)
+        if scorer in SCORERS and not 0 <= reported <= 1:
+            raise ValueError(f"{key}: score outside [0, 1]")
         actual = None
         sample = evidence
         if not failures:
