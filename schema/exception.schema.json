@@ -53,7 +53,7 @@
     "meaningfulText": {
       "type": "string",
       "minLength": 8,
-      "pattern": "(?i)^(?!\\s*(?:none|n/?a|todo|tbd)\\s*$).+$"
+      "pattern": "^(?!\\s*(?:[Nn][Oo][Nn][Ee]|[Nn]/?[Aa]|[Tt][Oo][Dd][Oo]|[Tt][Bb][Dd])\\s*$).+$"
     }
   }
 }

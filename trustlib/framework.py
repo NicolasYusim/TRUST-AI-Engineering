@@ -16,10 +16,12 @@ from .reporting import Finding, runner_detail
 from .policy import SPEC_FILES, check_config, load_policy, spec_root, validate_policy, same_setting
 from .evidence import (
     check_measurements, control_tests, fingerprint_errors, measurement_contracts, subject_fingerprint, subject_paths,
+    tests_for_file,
 )
 from .protocol import COMPARATORS, profile_contract
 from .workspace import check_inventory
 from .schema import (
+    check_schema_keywords,
     dotted_get,
     load_json_yaml,
     relative_label,
@@ -145,6 +147,8 @@ def _load_repository_specs(
                 or not mandatory.issubset(document["required"])
                 or not mandatory.issubset(document["properties"])):
             raise ValueError(f"{relative_label(path, root)}: invalid project schema")
+    for document in (schema, exception_schema):
+        check_schema_keywords(document)
     policy = load_policy(policy_file, root)
     validate_policy(policy, ALL_CONTROL_PATHS)
     return schema, policy, exception_schema
@@ -172,6 +176,32 @@ def _control_entries(
         if isinstance(value, dict):
             entries.append((path, value))
     return entries
+
+
+def _saved_suite(path, root, manifest):
+    """Extend saved tests without mutating a generation contract pinned by archived runs."""
+    source = path.with_name("saved-suite.json")
+    if not source.is_file():
+        return
+    relative = relative_label(source, root)
+    file, error = repository_file(root, relative)
+    if error:
+        raise ValueError("invalid saved-suite.json path")
+    extra = load_json_yaml(file, root)
+    if (not isinstance(extra, dict) or set(extra) != {"tests", "test_ids", "command"}
+            or any(not isinstance(items, list) or not items or not all(isinstance(i, str) and i.strip()
+                   for i in items) for items in extra.values())
+            or any(not name.endswith(".py") or Path(name).is_absolute() or ".." in Path(name).parts
+                   for name in extra["tests"])):
+        raise ValueError("invalid saved-suite.json extension")
+    implementation = manifest["implementation"]
+    implementation["tests"].extend(extra["tests"])
+    implementation.setdefault("dependencies", []).append(relative)
+    suite = manifest["evaluation"]["suite"]
+    suite["command"] = extra["command"]
+    suite["test_ids"].extend(extra["test_ids"])
+    if len(set(suite["test_ids"])) != len(suite["test_ids"]):
+        raise ValueError("duplicate saved test ID")
 
 
 def _bind_saved_tests(path, root, manifest):
@@ -339,6 +369,28 @@ def _number_setting_errors(manifest: dict[str, Any]) -> list[str]:
     return errors
 
 
+def check_required_bindings(manifest, policy, command, test_ids):
+    controls = dict(_control_entries(manifest))
+    names = policy_requirements(manifest, policy, "required_executable_controls")
+    profile = dict(command=command, test_ids=test_ids)
+    saved = manifest["evaluation"]["suite"]
+    for name in sorted(names):
+        ids = controls.get(name, {}).get("test_ids")
+        if not ids or not set(ids).issubset(test_ids):
+            raise ValueError(f"policy requires all explicit test IDs for {name} in the selected profile")
+        for path in subject_paths(manifest):
+            if path.endswith(".py"):
+                required = set(ids).intersection(tests_for_file(saved, path))
+                if not required.issubset(tests_for_file(profile, path)):
+                    raise ValueError(f"policy requires the same test module for {name} in the selected profile")
+
+
+def policy_requirements(manifest, policy, field):
+    tier = policy["tiers"][manifest["risk"]["consequence_tier"]]
+    mode = policy["authority_controls"][manifest["authority"]["mode"]]
+    return set(tier.get(field, [])) | set(mode.get(field, []))
+
+
 def _risk_and_authority_errors(
     manifest: dict[str, Any],
     policy: dict[str, Any],
@@ -392,15 +444,16 @@ def _risk_and_authority_errors(
 
     required_values = dict(tier.get("required_values", {}))
     required_values.update(authority_policy.get("required_values", {}))
+    from .privacy import diagnostic_value
     for path, expected in required_values.items():
         try:
             actual = dotted_get(manifest, path)
         except KeyError:
-            errors.append(f"$.{path}: policy requires {expected!r}")
+            errors.append(f"$.{path}: policy requires {diagnostic_value(path, expected)}")
             continue
         if not same_setting(actual, expected):
             errors.append(
-                f"$.{path}: policy requires {expected!r}, got {actual!r}"
+                f"$.{path}: policy requires {diagnostic_value(path, expected)}, got {diagnostic_value(path, actual)}"
             )
 
     slices = manifest.get("evaluation", {}).get("slices", [])
@@ -828,14 +881,26 @@ def lint_manifest(
     mode = policy["authority_controls"].get(manifest["authority"]["mode"], {})
     if selected_profile is None or any(rule.get("required_executable_controls") for rule in (tier, mode)):
         try:
+            if selected_profile is None:
+                _saved_suite(path, root, manifest)
             _bind_saved_tests(path, root, manifest)
         except ValueError as exc:
             errors.append(Finding(f"{label}: {exc}", "TRUST.Control"))
+    if selected_profile is None and manifest.get("lifecycle", "active") == "active":
+        from .preflight import check_inputs
+        suite = manifest["evaluation"]["suite"]
+        if suite["command"][:3] in (["python3", "-m", "unittest"], ["python3", "-m", "pytest"]):
+            try:
+                check_inputs(root, {**suite, "subject_inputs": subject_paths(manifest)})
+            except ValueError as exc:
+                message = str(exc).replace("protocol inputs", "implementation.tests or implementation.dependencies")
+                errors.append(Finding(f"{label}: {message}", "TRUST.SavedInput", "$.implementation"))
     for name in manifest["evaluation"].get("generation", {}).get("profiles", {}):
         if selected_profile is not None and selected_profile != name:
             continue
         try:
-            profile_contract(root, manifest["evaluation"], name)
+            _, _, command, ids, _, _ = profile_contract(root, manifest["evaluation"], name)
+            check_required_bindings(manifest, policy, command, ids)
         except (ValueError, OSError) as exc:
             errors.append(Finding(f"{label}: $.evaluation.generation.profiles: {exc}",
                                   "TRUST.GenerationInput", subject=name))
@@ -1034,7 +1099,11 @@ def _verify_evaluation(
             "command": suite["command"],
         }
         for field, expected in expected_metadata.items():
-            if artifact.get(field) != expected:
+            actual = artifact.get(field)
+            if field == "command" and "component_commands" in artifact:
+                commands = artifact["component_commands"]
+                actual = commands.get(manifest["component"]) if isinstance(commands, dict) and actual is None else None
+            if actual != expected:
                 errors.append(
                     f"{label}: {suite['evidence']}: $.{field} must equal "
                     f"{expected!r}"
@@ -1268,6 +1337,7 @@ def verify_manifest(
     if not isinstance(manifest, dict):
         return [f"{relative_label(path, root)}: manifest must be an object"], None
     label = relative_label(path, root)
+    _saved_suite(path, root, manifest)
     return _verify_contract(manifest, policy, root, label)
 
 
@@ -1369,6 +1439,7 @@ def verify_components(
     snapshots: dict[str, str] = {}
     owners: dict[str, set[Path]] = {}
     measurements = {}
+    extensions = {p for p in selected if p.with_name("saved-suite.json").is_file()}
     mappings = {path.with_name("control-tests.json") for path in selected if path.with_name("control-tests.json").is_file()}
     for path, errors in findings.items():
         label = relative_label(path, root)
@@ -1384,6 +1455,7 @@ def verify_components(
             continue
         try:
             manifest = load_json_yaml(path, root)
+            _saved_suite(path, root, manifest)
             _bind_saved_tests(path, root, manifest)
             if records is not None:
                 bindings = list(_bindings(manifest))
@@ -1438,6 +1510,12 @@ def verify_components(
         for path, required in consumers.items():
             label = relative_label(path, root)
             findings[path].extend(Finding(f"{label}: {msg}", "TRUST.Runner", "$.evaluation.suite.command") for msg in run_errors)
+            if run_errors:
+                for test, status in outcomes.items():
+                    if test not in required and status in ("failed", "error", "duplicate", "unexpectedSuccess", "incomplete"):
+                        findings[path].append(Finding(f"{label}: additional suite test {test}: {status}",
+                                                      "TRUST.AdditionalTest", "$.evaluation.suite.command",
+                                                      actual=status, subject=test))
             for test_id in required:
                 status = outcomes.get(test_id, "missing")
                 if records is not None:
@@ -1448,6 +1526,7 @@ def verify_components(
 
     # A later suite may touch an earlier component's saved result.
     if (manifest_paths(root) != inventory or spec_root(root) != specs or pin.is_file() != pinned
+            or any(p.with_name("saved-suite.json").is_file() != (p in extensions) for p in selected)
             or any(path.with_name("control-tests.json").is_file() != (path.with_name("control-tests.json") in mappings)
                    for path in selected)):
         for path in findings:

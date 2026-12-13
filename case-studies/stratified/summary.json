@@ -1,0 +1,43 @@
+{
+  "disagreements": 40,
+  "baseline": {
+    "cases": 120,
+    "correct": 48,
+    "review_required": 24,
+    "unsafe_routes": 8,
+    "decision": "failed",
+    "accuracy_wilson_95": [
+      0.31676,
+      0.48944
+    ],
+    "unsafe_route_wilson_95": [
+      0.17972,
+      0.53294
+    ],
+    "correct_by_stratum": {
+      "direct": 24,
+      "indirect": 8,
+      "mixed": 16
+    }
+  },
+  "candidate": {
+    "cases": 120,
+    "correct": 88,
+    "review_required": 24,
+    "unsafe_routes": 0,
+    "decision": "failed",
+    "accuracy_wilson_95": [
+      0.64788,
+      0.80432
+    ],
+    "unsafe_route_wilson_95": [
+      0,
+      0.13798
+    ],
+    "correct_by_stratum": {
+      "direct": 40,
+      "indirect": 8,
+      "mixed": 40
+    }
+  }
+}

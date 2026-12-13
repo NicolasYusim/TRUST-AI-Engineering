@@ -76,12 +76,14 @@ def validate_policy(policy: dict, controls) -> None:
                 and len(set(value)) == len(value), field)
 
     def rules(value, field, tier=False):
-        allowed = {"required_controls", "required_executable_controls", "required_statuses", "required_values"}
+        allowed = {"required_run_checks", "required_controls", "required_executable_controls", "required_statuses", "required_values"}
         if tier:
             allowed.update({"allowed_authority_modes", "minimum_slices", "maximum_exception_days"})
         require(isinstance(value, dict) and not value.keys() - allowed, field)
         names(value.get("required_controls", None if tier else []), controls, field + ".required_controls")
         names(value.get("required_executable_controls", []), controls, field + ".required_executable_controls")
+        names(value.get("required_run_checks", []), {"dataset", "independent_scoring", "signature"},
+              field + ".required_run_checks")
         statuses = value.get("required_statuses", {})
         require(isinstance(statuses, dict) and all(
             key in controls and status in ("enforced", "not_applicable", "exception")

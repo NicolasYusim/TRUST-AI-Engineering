@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [0.2.8] - 2026-12-13
+
+- Bind standard metrics to matching scorers and validate implicit thresholds. Accept explicit reporting precision while comparing full scores. Validate batch telemetry across the run lifecycle.
+- Require fingerprinted test sources and local imports. Check pytest configuration, fixtures and policy-required control tests. Isolate the eight reference commands and report additional failures.
+- Enforce selected run requirements in CI and the ticket runtime. Add optional [OpenSSH run signatures](docs/provenance.md).
+- Keep private policy settings out of diagnostics. Validate portable schema patterns in CI and check custom constraints and calendar dates consistently.
+- Track a file and passing tests with `trust init --minimal` and `trust track`. Run strict offline and micrograd profiles. Reproduce the [120-ticket comparison](case-studies/stratified/README.md).
+- Require successful main CI for the tagged SHA before publishing. See the [upgrade guide](docs/migration-0.2.md#from-027).
+
 ## [0.2.7] - 2026-12-13
 
 - Bind protocol 1.1 gates to the dataset or a named cohort. Check saved cohort IDs and metric ranges, support custom review labels and report score provenance and denominators.

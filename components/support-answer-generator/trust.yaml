@@ -158,7 +158,11 @@
     "suite": {
       "path": "tests/test_examples.py",
       "sha256": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
-      "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_examples*.py", "-v"],
+      "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_examples*.py", "-v",
+        "-k", "test_examples.SupportAnswerTests.test_answer_uses_only_approved_cited_sources",
+        "-k", "test_examples.SupportAnswerTests.test_unsupported_question_abstains",
+        "-k", "test_examples_controls.AnswerControls.test_unapproved_and_excess_context_excluded",
+        "-k", "test_examples_controls.AnswerControls.test_unsupported_citations_and_output_rejected"],
       "test_ids": ["test_examples.SupportAnswerTests.test_answer_uses_only_approved_cited_sources", "test_examples.SupportAnswerTests.test_unsupported_question_abstains", "test_examples_controls.AnswerControls.test_unapproved_and_excess_context_excluded", "test_examples_controls.AnswerControls.test_unsupported_citations_and_output_rejected"],
       "population": "offline deterministic reference fixtures in tests/test_examples*.py",
       "evaluated_at": "2026-12-13",

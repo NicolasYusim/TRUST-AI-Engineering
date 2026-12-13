@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: '3.13'
       # Install your project and test dependencies here.
-      - uses: NicolasYusim/TRUST-AI-Engineering@v0.2.7
+      - uses: NicolasYusim/TRUST-AI-Engineering@v0.2.8
         id: trust
         with:
           sarif: 'true'
@@ -32,6 +32,8 @@ jobs:
 ```
 
 The action runs `trust check` at the checkout root. It returns the CLI exit status and adds counts to the job summary. JSON is always requested. Setting `sarif` to `'true'` also produces a SARIF file. The last step above saves both files, including failed decisions. Remove that step to keep reports on the runner. Uploading alerts to Code Scanning is a separate step with its own permissions. See the [reference workflow](../.github/workflows/ci.yml).
+
+To verify [signed records](provenance.md), set `require-signature` to an independently provisioned OpenSSH allowed signers file on the runner. Supply `require-run` and check out the signed commit. The Action never needs a private key.
 
 ## Pin components and measurement contracts
 

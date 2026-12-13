@@ -211,16 +211,3 @@ class RoutingControls(unittest.TestCase):
         self.assertEqual(["transaction_failure", "idempotency_conflict"], [e["outcome"] for e in store.alert_signals])
         for event in store.audit_events:
             self.assertNotIn("arguments", event)
-
-    def test_triage_review_and_recorded_rows(self):
-        module = ref.testability
-        model = module.CandidateClassifier()
-        result = module.route_ticket(model, "refund for a login error")
-        self.assertEqual({"status": "manual_review", "queue": None}, result)
-        cases = module.load_cases(ROOT / "evals/support-triage-v1.jsonl")
-        observed = module.run_offline_eval(model, cases, blocking_accuracy=.9)
-        self.assertEqual("support-triage:candidate-v2", observed["classifier_version"])
-        self.assertEqual(len(cases), len(observed["rows"]))
-        for case, row in zip(cases, observed["rows"]):
-            self.assertEqual((case.expected_queue, case.review_required), (row["expected"], row["review_expected"]))
-            self.assertEqual(row["review_expected"], row["review_predicted"])

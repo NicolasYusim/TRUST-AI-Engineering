@@ -13,12 +13,19 @@
     "-s",
     "tests",
     "-p",
-    "test_examples.py",
-    "-v"
+    "test_examples*.py",
+    "-v",
+    "-k",
+    "test_examples.TestabilityTests.test_candidate_passes_predeclared_gate",
+    "-k",
+    "test_examples.TestabilityTests.test_unknown_abstains",
+    "-k",
+    "test_examples_triage.FreshTriageTests.test_triage_review_and_recorded_rows"
   ],
   "test_ids": [
     "test_examples.TestabilityTests.test_candidate_passes_predeclared_gate",
-    "test_examples.TestabilityTests.test_unknown_abstains"
+    "test_examples.TestabilityTests.test_unknown_abstains",
+    "test_examples_triage.FreshTriageTests.test_triage_review_and_recorded_rows"
   ],
   "result_tests": {
     "metrics.candidate.accuracy": [
@@ -43,13 +50,15 @@
   "subject_fingerprints": {
     "support-ticket-triage": {
       "inputs": {
+        "components/support-ticket-triage/saved-suite.json": "f96c7f61804cc1bf77b1ac7a5ff0dc568b46482449b3bb7fd5f659a580d47fae",
         "evals/support-triage-v1.jsonl": "e73844ee7599da8e9fdfa1934c59a62af90863189ab2db7778edf5040f63b534",
         "examples/testability/correct.py": "9ce2feb68be4826e564226d7c81d99e2d05519a1015e83634ddb0f1a740304cc",
         "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
         "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
-        "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
+        "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
+        "tests/test_examples_triage.py": "5b5e29e308f54b9b51113216194854da250dca13c94b8dd3db29fb7af97f7680"
       },
-      "sha256": "14831fa51f8775c0aaee220a9d4172fd878d7b80c9182de65e69eadc9d7342cd"
+      "sha256": "2dda9b92d8ee604f17cd024b39749d3288edf71ec125e5454b0fbc9e9b288c93"
     }
   },
   "measurements": {

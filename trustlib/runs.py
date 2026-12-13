@@ -14,12 +14,14 @@ import uuid
 from pathlib import Path
 
 from .evidence import subject_paths
+from .framework import policy_requirements
 from .framework import COMPARATORS, _load_repository_specs, _run_adapter, _verify_exceptions, lint_manifest
 from .schema import load_json_yaml, repository_file, sha256_file, strict_json, validate_schema
 from .reporting import runner_detail
 from .policy import installed_specs_root, spec_root
 from .protocol import assessment, profile_contract
 from .preflight import check_imports, check_inputs, check_interpreter, copy_inputs
+from .telemetry import validate_batches
 from .workspace import run_warning
 
 
@@ -80,6 +82,9 @@ def specification(root, manifest_path, profile_name=None):
     files = subject_paths(manifest) | {profile["producer"], profile["protocol"], dataset, *inputs}
     policy_dir = ".trust/" if (root / ".trust/config.json").is_file() else ""
     files.add(policy_dir + "policies/risk-tiers.yaml")
+    bindings = path.with_name("control-tests.json")
+    if bindings.is_file() and policy_requirements(manifest, policy, "required_executable_controls"):
+        files.add(bindings.relative_to(root.resolve()).as_posix())
     hashes = {f: sha256_file(local_file(root, f)) for f in sorted(files)}
     return {"component": manifest["component"], "manifest": manifest_path, "contract_digest": digest(manifest),
             "profile_name": name, "profile": profile["configuration"], "producer": profile["producer"],
@@ -111,12 +116,15 @@ def decision(spec, evidence, outcomes, *, root=None):
         raise ValueError("invalid test outcomes")
     if not isinstance(evidence, dict) or not isinstance(evidence.get("values"), dict):
         raise ValueError("producer did not report a metrics mapping")
+    validate_batches(evidence)
     results, _, failed = assessment(root, spec, evidence)
     for key, result in results.items():
         if result["actual"] is None:
             continue
         actual = result["actual"]
-        if actual != result["reported"]:
+        # Precision governs serialization only. Always compare the full score to the gate.
+        if actual != result["reported"] and (
+                "precision" not in result or round(actual, result["precision"]) != result["reported"]):
             failed.append(f"{key}: reported value differs from {result['scorer']} score")
         if not COMPARATORS[result["comparator"]](actual, result["threshold"]):
             failed.append(f"{key}: {actual} does not satisfy {result['comparator']} {result['threshold']}")
@@ -251,6 +259,7 @@ def _validate_completed(record):
                 raise ValueError
     except (TypeError, AttributeError, ValueError, KeyError):
         raise ValueError("invalid evaluation run timestamps") from None
+    validate_batches(record["evidence"])
     if not all(key.strip() for key in (*record["outcomes"], *record["evidence"]["values"])):
         raise ValueError("empty test or observation name")
 
@@ -282,17 +291,35 @@ def _verify_measurement(root, manifest_path, run_id, expected_profile=None):
                    if isinstance(previous, dict) and previous.get(name) != value]
         detail = ". Changed inputs: " + ", ".join(changed) if changed else ""
         raise ValueError("run belongs to a different or stale configuration" + detail)
+    check_inputs(root, spec)
     failures = decision(spec, record["evidence"], record["outcomes"], root=root) + record["runner_errors"]
     if record["status"] != ("failed" if failures else "passed") or failures != record["failures"]:
         raise ValueError("recorded decision differs from verified evidence")
     return record
 
 
-def verify_run(root, manifest_path, run_id, *, expected_profile=None):
+def enforce_scoring(gates, coverage, checks):
+    if "dataset" in checks and coverage["binding"] != "dataset":
+        raise ValueError("a reviewed dataset is required")
+    if "independent_scoring" in checks and any(
+            g["provenance"] not in ("dataset_verified", "rows_recomputed") for g in gates.values()):
+        raise ValueError("all gates require independent scoring")
+
+
+def verify_run(root, manifest_path, run_id, *, expected_profile=None, allowed_signers=None):
     record = _verify_measurement(root, manifest_path, run_id, expected_profile)
     current = approval_digest(root, manifest_path)
     if current != record.get("approval_digest"):
         raise ValueError("exception approval changed or is unrecorded. Review with trust eval review")
+    _, policy, _ = _load_repository_specs(root)
+    manifest = load_json_yaml(local_file(root, manifest_path), root)
+    checks = policy_requirements(manifest, policy, "required_run_checks")
+    if checks:
+        gates, counts, _ = assessment(root, record["spec"], record["evidence"])
+        enforce_scoring(gates, counts, checks)
+    if "signature" in checks or allowed_signers is not None:
+        from .provenance import verify_signature
+        verify_signature(root, record, allowed_signers)
     return record
 
 

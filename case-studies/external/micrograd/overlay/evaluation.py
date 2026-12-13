@@ -8,10 +8,10 @@ from classifier import load_model, predict
 
 POPULATION = "Four synthetic two-feature inputs, including a tie."
 ATTEMPT_METHOD = "Maximum forward calls counted per labeled input."
-CASES = [([2, 1], "positive"), ([0, 3], "negative"), ([1, 1], "review"), ([-2, -4], "positive")]
+CASES = json.loads(Path(__file__).with_name("cases.json").read_text())
 
 
-def measure():
+def measure(rows=None):
     model = load_model()
     calls = 0
 
@@ -22,9 +22,12 @@ def measure():
 
     attempts = []
     correct = 0
-    for features, expected in CASES:
+    for case in CASES:
         before = calls
-        correct += predict(features, forward) == expected
+        prediction = predict(case["features"], forward)
+        correct += prediction == case["expected"]
+        if rows is not None:
+            rows.append(dict(id=case["id"], expected=case["expected"], predicted=prediction))
         attempts.append(calls - before)
     return correct / len(CASES), max(attempts)
 

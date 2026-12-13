@@ -3,6 +3,7 @@
 import math
 from statistics import NormalDist
 
+from .telemetry import validate_batches
 from .protocol import assessment
 from .runs import read_run, verify_run
 
@@ -23,27 +24,7 @@ def summarize(record, root=None):
     gates, counts, errors = assessment(root, record["spec"], evidence)
     if errors:
         raise ValueError("incomparable run: " + ", ".join(errors))
-    rows, batches = evidence.get("cases"), evidence.get("batches")
-    if not isinstance(rows, list) or not rows or not isinstance(batches, list) or not batches:
-        raise ValueError("comparison requires completed per-case observations and batch accounting")
-    for row in rows:
-        if not isinstance(row, dict) or not all(isinstance(row.get(k), str) for k in ("id", "expected", "predicted")):
-            raise ValueError("invalid case observation")
-    for batch in batches:
-        if (not isinstance(batch, dict) or type(batch.get("latency_ms")) not in (int, float)
-                or batch["latency_ms"] < 0 or type(batch.get("attempts")) is not int or batch["attempts"] < 1):
-            raise ValueError("invalid batch latency or attempt count")
-        cost = batch.get("cost_usd")
-        if cost is not None and (type(cost) not in (int, float) or cost < 0):
-            raise ValueError("invalid batch cost")
-    batch_ids = [batch.get("batch") for batch in batches]
-    if (not all(type(i) is int for i in batch_ids) or len(set(batch_ids)) != len(batch_ids)
-            or any(type(row.get("batch")) is not int for row in rows)
-            or set(batch_ids) != {row["batch"] for row in rows}):
-        raise ValueError("batch accounting does not cover each observed batch exactly once")
-    truth = {row["id"]: row["expected"] for row in rows}
-    if len(truth) != len(rows):
-        raise ValueError("duplicate case IDs")
+    rows, batches = validate_batches(evidence, required=True)
     correct = sum(r["predicted"] == r["expected"] for r in rows)
     review_label = record["spec"].get("protocol", {}).get("review_label", "review")
     review = [r for r in rows if r["expected"] == review_label]

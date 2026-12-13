@@ -20,6 +20,10 @@ Prefer inline IDs. If an archived run pins a manifest, a sibling [control-tests.
 
 A document or source reference by itself is a file check. It has no test outcome. Reviewers still decide whether the assertions demonstrate the claimed behavior.
 
+The saved suite must include the source of each required test in its fingerprint. Include supporting modules and pytest configuration in `implementation.dependencies`. Preflight follows static Python imports, parent `conftest.py` files and applicable pytest settings. Add these to protocol `inputs` when specific to a profile. `--collect` checks fixture resolution without running fixture bodies. Dynamic imports, plugins, runtime fixture lookups and environment state still need a real test run.
+
+Each reference component runs its own filtered unittest command. A shared result can use `component_commands` keyed by component in place of `command`. A sibling [saved-suite.json](../components/support-ticket-triage/saved-suite.json) may extend a pinned manifest's saved tests and supply the corresponding command. The saved fingerprint includes this file and the added tests. All original required IDs remain mandatory. Evaluation profiles keep their own commands. Review command changes as executable code.
+
 ## Save a measurement contract
 
 For a new evaluation, record result format 1.2. Give each metric a `method` describing the calculation. If omitted, the method defaults to `required_tests`, with the implementation identified by the required IDs and fingerprinted files. Populate these fields in the evaluation script alongside the newly computed values.
@@ -84,6 +88,12 @@ The producer returns `values["metrics.accuracy"]` and a `cases` array with `id`,
 
 Unversioned protocols retain custom top-level options. With case rows, the standard keys `metrics.accuracy`, `metrics.exact_match`, `metrics.review_rate` and `metrics.unsafe_route_rate` select matching scorers. A structured suite containing `id` and `expected` binds these scores to the dataset automatically. For legacy custom aggregates, use `scorer: producer` and verify the calculation in a required test through `TRUST_EVAL_RESULT`. Unknown gate fields and scorer names fail validation. Strict lint rejects ambiguous legacy scoring and row scorers without a reviewed dataset.
 
+The four standard metric keys describe the full dataset. Accuracy and exact match are aliases. Give a cohort or a different calculation a distinct key. Ratio thresholds must be within [0, 1], including inferred scorers. The explicit `producer` option remains available for legacy aggregates and cannot satisfy independent scoring.
+
+By default a recomputed value must match exactly. A gate may set `"precision": 6` to accept either the full value or Python's `round(value, 6)`, with 0 through 15 decimal places supported. The comparator always uses the unrounded value. A score of 2/3 reported as 0.666667 still fails a minimum of 0.666667.
+
+Batch telemetry is optional for a single run. If supplied, each observed batch needs exactly one entry with a nonnegative integer `batch`, nonnegative finite `latency_ms` and positive integer `attempts`. Supply nonnegative `cost_usd` and nonnegative integer `usage` counters when known. Missing or null costs and usage remain unknown. Comparison requires complete batch accounting.
+
 The `case_coverage` object reports `binding`, `expected`, `received`, `missing` and `extra`. Only `dataset` checks completeness against a reviewed population. With `rows`, the original labels and completeness depend on the producer. With `producer`, only aggregate values and required tests are available. Counts without a reference are null. A producer can still read the labels, so use an independent evaluation process if prediction provenance matters.
 
 JSON `required_runs[].gates` and `trust compare` include the scorer, reported and verified values, comparator and threshold. Comparison can succeed as a command while describing a failed evaluation. Use `check --require-run` to gate a merge.
@@ -122,6 +132,8 @@ Use `check --require-dataset` to require complete reviewed case coverage, and `-
 ## Require executable controls
 
 A tier or authority rule in `policies/risk-tiers.yaml` can set `"required_executable_controls": ["authority.confirmation", "authority.idempotency"]`. Each named control must be enforced with explicit required test IDs in the manifest or a reviewed binding file. Include only controls applicable to every affected component. Documentary controls such as a runbook can retain artifact evidence. Changing a policy changes the profile fingerprint.
+
+Profiles must include the test IDs for each policy-required executable control. The profile fingerprint includes any external binding file in this mode. Changing that file invalidates old runs and outstanding permits. Use [run policy](provenance.md) for dataset, scoring and signature requirements.
 
 Coverage reports count both control mappings and distinct test IDs. Doctor recommends reviewing any single test that is the only test for five or more controls in one component. It also flags likely model inputs cited as evidence outside the saved fingerprint. Review the file's role before adding it to `implementation.dependencies`. Adding an input requires a new measurement.
 

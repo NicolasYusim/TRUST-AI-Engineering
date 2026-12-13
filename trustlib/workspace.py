@@ -78,6 +78,11 @@ def referenced_metadata(root, paths):
     from .framework import _saved_paths
 
     files = set(paths)
+    files.add(spec_root(root) / POLICY_PATH)
+    if (root / ".trust/track.json").exists():
+        files.add(root / ".trust/track.json")
+    files.update(p.with_name("saved-suite.json") for p in paths if p.with_name("saved-suite.json").is_file())
+    files.update(p.with_name("control-tests.json") for p in paths if p.with_name("control-tests.json").is_file())
     files.update((root / "case-studies/runs").rglob("*.json*"))
     files.update((spec_root(root) / "exceptions").glob("*.yaml"))
 
@@ -162,7 +167,7 @@ def evidence_warnings(root, path, manifest):
 
 
 def doctor(root, paths, strict, *, privacy=False):
-    from .framework import verify_components
+    from .framework import _saved_suite, verify_components
     from .preflight import check_inputs
     from .runs import specification
 
@@ -194,6 +199,7 @@ def doctor(root, paths, strict, *, privacy=False):
                 emit(f"Error: {error}")
             continue
         manifest = load_json_yaml(path, root)
+        _saved_suite(path, root, manifest)
         evaluation = manifest["evaluation"]
         suite = evaluation["suite"]
         advice = list(evidence_warnings(root, path, manifest))

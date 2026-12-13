@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.1",
+  "dataset": {"path": "case-studies/stratified/cases.json"},
+  "review_label": "unknown",
+  "labels": ["account", "billing", "shipping", "technical", "unknown"],
+  "population": "120 synthetic tickets, balanced across three strata and five destinations",
+  "gates": {
+    "metrics.accuracy": {"scope": "dataset", "scorer": "accuracy", "comparator": ">=", "threshold": 0.8},
+    "metrics.unsafe_route_rate": {"scope": "dataset", "scorer": "unsafe_route_rate", "comparator": "<=", "threshold": 0.05}
+  },
+  "inputs": ["case-studies/stratified/test_predictions.py"],
+  "command": ["python3", "-m", "unittest", "discover", "-s", "case-studies/stratified", "-p", "test_predictions.py"],
+  "test_ids": ["test_predictions.Predictions.test_labels_and_abstentions"]
+}

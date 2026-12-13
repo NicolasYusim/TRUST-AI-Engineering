@@ -17,8 +17,9 @@ from . import __version__
 from .privacy import PUBLIC, emit, sensitive
 from .evidence import subject_paths
 from .reporting import VERBOSE, Finding, as_sarif, check_output_target, issue, portable_report
-from .runs import RUN_ID, generate, preflight, review, verify_run, write_json
+from .runs import RUN_ID, enforce_scoring, generate, preflight, review, verify_run, write_json
 from .protocol import PROFILE, assessment, scorer_warnings
+from .tracking import TRACK, load_tracks, track, verify_tracks
 from .workspace import check_inventory, doctor, inventory, placeholders, referenced_metadata
 from .policy import (
     CONFIG_VERSION, POLICY_PATH, SPEC_FILES, STANDARD_20, check_config,
@@ -36,6 +37,7 @@ from .framework import (
     _run_adapter,
     _load_repository_specs,
     _saved_paths,
+    policy_requirements,
 )
 from .schema import dotted_get, load_json_yaml, repository_file, sha256_file
 
@@ -68,7 +70,7 @@ def _print_errors(errors: list[str]) -> None:
         emit(f"ERROR: {error}", file=sys.stderr)
 
 
-def _init_project(root: Path) -> int:
+def _init_project(root: Path, *, minimal=False) -> int:
     if not root.exists() or not root.is_dir():
         emit("Unable to initialize: project directory does not exist.")
         return 2
@@ -94,7 +96,12 @@ def _init_project(root: Path) -> int:
         if relative == POLICY_PATH:
             contents[relative] = (json.dumps(load_policy(source, specs_root), indent=2) + "\n").encode()
         if target.exists() and target.read_bytes().replace(b"\r\n", b"\n") != contents[relative].replace(b"\r\n", b"\n"):
-            if relative == POLICY_PATH and normalized_hash(target) == STANDARD_20:
+            if normalized_hash(target) == {
+                "schema/trust.schema.json": "1dc078313cfeb16a9e6c45453646688422717f9f6f1c74bec2a094f4ba19213f",
+                "schema/exception.schema.json": "510e361c73172ded706711e5603ca8a04aa2310817c5fec0c6687c3dcb272787",
+            }.get(relative):
+                upgrades.add(relative)
+            elif relative == POLICY_PATH and normalized_hash(target) == STANDARD_20:
                 upgrades.add(relative)
             elif relative == "schema/trust.schema.json" and normalized_hash(target) == "136f96b079736446f7513e133b9574461852f385cfaf258eb0b8f8d9c9d9a47":
                 upgrades.add(relative)
@@ -153,7 +160,8 @@ def _init_project(root: Path) -> int:
         emit("T.R.U.S.T. is already initialized in this project.")
     else:
         emit("✓ Initialized T.R.U.S.T. in .trust/")
-        emit("Next: trust add path/to/ai-component")
+        if not minimal:
+            emit("Next: trust add path/to/ai-component")
     return 0
 
 
@@ -806,7 +814,7 @@ def _check_runs(root, requirements, report, args):
         try:
             if path is None:
                 raise ValueError("expected exactly one matching component")
-            record = verify_run(root, path, run_id, expected_profile=profile)
+            record = verify_run(root, path, run_id, expected_profile=profile, allowed_signers=args.require_signature)
             if record["spec"]["component"] != component:
                 raise ValueError("component identity changed during verification")
             result["gates"], result["case_coverage"], problems = assessment(root, record["spec"], record["evidence"])
@@ -815,11 +823,13 @@ def _check_runs(root, requirements, report, args):
             for key, gate in result["gates"].items():
                 if "warning" in gate:
                     emit(f"Warning: {label} {key}: {gate['warning']}", file=sys.stderr)
-            if args.require_dataset and result["case_coverage"]["binding"] != "dataset":
-                raise ValueError("a reviewed dataset is required")
-            if args.require_independent_scoring and any(
-                    g["provenance"] not in ("dataset_verified", "rows_recomputed") for g in result["gates"].values()):
-                raise ValueError("all gates require independent scoring")
+            checks = set()
+            if args.require_dataset:
+                checks.add("dataset")
+            if args.require_independent_scoring:
+                checks.add("independent_scoring")
+            enforce_scoring(result["gates"], result["case_coverage"], checks)
+            result["run_sha256"] = record["sha256"]
             result["approval_digest"] = record.get("approval_digest")
             if record["status"] != "passed":
                 raise ValueError("evaluation failed")
@@ -852,7 +862,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("demo", help="replay a model change in a temporary offline project")
-    subparsers.add_parser("init", help="initialize T.R.U.S.T. in this repository")
+    init = subparsers.add_parser("init", help="initialize T.R.U.S.T. in this repository")
+    init.add_argument("--minimal", action="store_true", help="start with file fingerprints and tests only")
+    tracking = subparsers.add_parser("track", help="pin a file and passing tests without asserting controls")
+    tracking.add_argument("path")
+    tracking.add_argument("--tests", action="append", required=True, metavar="FILE")
+    tracking.add_argument("--dependency", action="append", default=[], metavar="FILE")
+    tracking.add_argument("--runner", choices=("unittest", "pytest"), default="unittest")
+    tracking.add_argument("--refresh", action="store_true", help="explicitly replace the reviewed baseline")
     add_parser = subparsers.add_parser(
         "add",
         help="create an evidence-safe draft manifest for an AI component",
@@ -909,6 +926,9 @@ def build_parser() -> argparse.ArgumentParser:
     check_parser.add_argument("--json-out", type=Path)
     check_parser.add_argument("--sarif-out", type=Path)
     verify_parser.add_argument("--run-id")
+    for command in (verify_parser, check_parser):
+        command.add_argument("--require-signature", type=Path, metavar="ALLOWED_SIGNERS",
+                             help="verify a signed run against this trusted OpenSSH allowed signers file")
     evaluation = subparsers.add_parser("eval").add_subparsers(dest="operation", required=True)
     prepare = evaluation.add_parser("preflight", help="check an isolated evaluation without starting the producer")
     prepare.add_argument("manifest")
@@ -918,6 +938,11 @@ def build_parser() -> argparse.ArgumentParser:
     run = evaluation.add_parser("run", help="produce an immutable evaluation run")
     run.add_argument("manifest")
     run.add_argument("--profile")
+    sign = evaluation.add_parser("sign", help="attest to a verified measurement on the current Git revision")
+    sign.add_argument("manifest")
+    sign.add_argument("--run-id", required=True)
+    sign.add_argument("--key", type=Path, required=True)
+    sign.add_argument("--evaluator-version", required=True)
     renew = evaluation.add_parser("review", help="accept current approvals for a verified measurement")
     renew.add_argument("manifest")
     renew.add_argument("--run-id", required=True)
@@ -971,10 +996,16 @@ def main(argv: list[str] | None = None) -> int:
 def _protected_inputs(root):
     paths = manifest_paths(root)
     protected = referenced_metadata(root, paths)
+    protected.add(root / TRACK)
+    if (root / TRACK).is_file():
+        for entry in load_tracks(root)["targets"].values():
+            if isinstance(entry, dict) and isinstance(entry.get("inputs"), dict):
+                protected.update(root / name for name in entry["inputs"])
     protected.update(spec_root(root) / name for name in SPEC_FILES)
     protected.update([root / ".trust/config.json", root / ".trust/inventory.json"])
     for path in paths:
         protected.add(path.with_name("control-tests.json"))
+        protected.add(path.with_name("saved-suite.json"))
         manifest = _manifest_value(path, root)
         try:
             protected.update(root / f for f in _saved_paths(manifest) | subject_paths(manifest))
@@ -998,6 +1029,8 @@ def _report_destinations(root, args):
     error = None
     try:
         protected = _protected_inputs(root)
+        if getattr(args, "require_signature", None):
+            protected.add(args.require_signature.resolve())
     except (ValueError, OSError, RuntimeError):
         args.json_out = args.sarif_out = None
         return "Cannot resolve protected report inputs"
@@ -1048,7 +1081,18 @@ def _dispatch(args) -> int:
         from .demo import demonstrate
         return demonstrate()
     if args.command == "init":
-        return _init_project(root)
+        code = _init_project(root, minimal=args.minimal)
+        if not code and args.minimal and not (root / TRACK).exists():
+            write_json(root / TRACK, {"schema_version": "1.0", "targets": {}})
+            emit("Track a file with trust track model.json --tests tests/test_model.py")
+        return code
+    if args.command == "track":
+        if not _initialized(root):
+            raise ValueError("run trust init --minimal first")
+        _load_repository_specs(root)
+        count = track(root, args)
+        emit(f"Recorded a baseline with {count} passing test(s). No control claims.")
+        return 0
     if args.command == "add":
         check_config(root)
         return _add_component(root, args.path, args.name, args.owner, args.runner,
@@ -1058,12 +1102,27 @@ def _dispatch(args) -> int:
         emit("Run: trust init")
         return 2
 
+    if args.command == "doctor" and (root / TRACK).is_file():
+        from .tracking import inspect_tracks
+        from .workspace import privacy_errors, run_warning
+        _load_repository_specs(root)
+        inspect_tracks(root)
+        if manifest_paths(root):
+            return doctor(root, manifest_paths(root), args.strict, privacy=args.privacy)
+        warnings = list(privacy_errors(root, [])) if args.privacy else []
+        if args.privacy and run_warning(root):
+            warnings.append(run_warning(root))
+        _print_errors(warnings)
+        emit("Tracked inputs inspected. Static checks only.")
+        return int(bool(warnings))
     if args.command == "doctor":
         return doctor(root, manifest_paths(root), args.strict, privacy=args.privacy)
     if args.command == "inventory":
         emit(json.dumps(inventory(root, manifest_paths(root)), indent=2))
         return 0
 
+    if args.command == "verify" and args.require_signature and not args.run_id:
+        raise ValueError("--require-signature requires --run-id")
     if args.command in ("eval", "compare", "runtime") or (args.command == "verify" and args.run_id):
         try:
             if args.command == "runtime":
@@ -1080,6 +1139,11 @@ def _dispatch(args) -> int:
                 emit(f"OK: {spec['profile_name']}, {len(spec['subject_inputs'])} inputs, "
                       f"{len(spec['test_ids'])} required tests {mode}. Producer not run.")
                 return 0
+            if args.command == "eval" and args.operation == "sign":
+                from .provenance import sign_run
+                sign_run(root, args.manifest, args.run_id, args.key, args.evaluator_version)
+                emit(f"Signed {args.run_id} for the current Git revision.")
+                return 0
             if args.command == "eval" and args.operation == "review":
                 record = review(root, args.manifest, args.run_id)
             elif args.command == "eval":
@@ -1087,7 +1151,7 @@ def _dispatch(args) -> int:
             else:
                 if len(args.paths) != 1:
                     raise ValueError("verify --run-id requires exactly one manifest")
-                record = verify_run(root, args.paths[0], args.run_id)
+                record = verify_run(root, args.paths[0], args.run_id, allowed_signers=args.require_signature)
             emit(f"{record['run_id']} {record['status']}")
             if record["status"] in ("passed", "failed"):
                 gates, counts, problems = assessment(root, record["spec"], record["evidence"])
@@ -1187,7 +1251,7 @@ def _dispatch(args) -> int:
         except argparse.ArgumentTypeError as exc:
             requirements = []
             argument_error = str(exc)
-        if not argument_error and (args.require_dataset or args.require_independent_scoring) and not requirements:
+        if not argument_error and (args.require_dataset or args.require_independent_scoring or args.require_signature) and not requirements:
             argument_error = "Scoring requirements need at least one --require-run"
         if args.invocation_id is not None:
             if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", args.invocation_id) or sensitive(args.invocation_id):
@@ -1201,9 +1265,32 @@ def _dispatch(args) -> int:
                 raise ValueError(argument_error)
             if not _initialized(root):
                 raise ValueError("No T.R.U.S.T. project found in this directory. Run: trust init")
-            _load_repository_specs(root)
+            _, policy, _ = _load_repository_specs(root)
+            if any(rule.get("required_run_checks") for group in ("tiers", "authority_controls")
+                   for rule in policy[group].values()):
+                for path in manifest_paths(root):
+                    manifest = load_json_yaml(path, root)
+                    if (policy_requirements(manifest, policy, "required_run_checks")
+                            and not any(c == manifest["component"] for c, _, _ in requirements)):
+                        raise ValueError(f"{path.parent.name}: policy requires a selected run. Use --require-run.")
             check_inventory(root, manifest_paths(root), args.require_inventory)
-            code = _check_framework(root, report) if framework else _check_project(root, report, args.details)
+            tracked = (root / TRACK).is_file()
+            if tracked:
+                tracked_digest = sha256_file(root / TRACK)
+            if tracked and not manifest_paths(root) and not framework:
+                if args.require_inventory or args.require_explicit_controls or args.require_measurements or requirements:
+                    raise ValueError("component requirements need full manifests")
+                code = 0
+            else:
+                code = _check_framework(root, report) if framework else _check_project(root, report, args.details)
+            if tracked:
+                if sha256_file(root / TRACK) != tracked_digest:
+                    raise ValueError("tracking baseline changed during evaluation")
+                protected = {p: sha256_file(p) for p in _protected_inputs(root) if p.is_relative_to(root) and p.is_file()}
+                verify_tracks(root, report)
+                if any(sha256_file(path) != expected for path, expected in protected.items()):
+                    raise ValueError("project input changed during tracked tests")
+                emit(f"{len(report['tracked'])} tracked target(s) checked for freshness and passing tests.")
             if args.require_explicit_controls:
                 for path, component in report["components"].items():
                     if component.get("consequence_tier") not in ("high", "critical"):

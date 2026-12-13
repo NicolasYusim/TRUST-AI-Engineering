@@ -29,7 +29,8 @@ def gates_for(evaluation, protocol):
         raise ValueError("protocol requires blocking metrics")
     for key, gate in gates.items():
         if (not key.strip() or key != key.strip() or not isinstance(gate, dict)
-                or gate.keys() - {"comparator", "threshold", "scorer", "scope", "cohort_id"}
+                or gate.keys() - {"comparator", "threshold", "scorer", "scope", "cohort_id", "precision"}
+                or ("precision" in gate and (type(gate["precision"]) is not int or not 0 <= gate["precision"] <= 15))
                 or (protocol.get("schema_version") == "1.1" and "scope" not in gate)
                 or ("scope" in gate and gate["scope"] not in ("dataset", "cohort"))
                 or ("cohort_id" in gate and not isinstance(gate["cohort_id"], str))
@@ -101,7 +102,13 @@ def profile_contract(root, evaluation, name):
         if scorer == "unsafe_route_rate" and truth and not any(
                 truth[i] == review for i in groups.get(key, truth)):
             raise ValueError(f"{key}: unsafe_route_rate requires review cases")
-        if gate.get("scorer") in SCORERS and not 0 <= gate["threshold"] <= 1:
+        expected = DEFAULTS.get(key)
+        if expected and key in groups:
+            raise ValueError(f"{key}: standard metrics require dataset scope. Use a distinct cohort key.")
+        if (expected and scorer != "producer" and scorer != expected
+                and {expected, scorer} != {"accuracy", "exact_match"}):
+            raise ValueError(f"{key}: incompatible scorer. Use {expected} or rename the metric.")
+        if (scorer in SCORERS or expected) and not 0 <= gate["threshold"] <= 1:
             raise ValueError(f"{key}: case scorer threshold outside [0, 1]")
         if "scope" in gate and truth is None:
             raise ValueError(f"{key}: explicit scope requires a reviewed dataset")
@@ -178,6 +185,8 @@ def assessment(root, spec, evidence):
                             comparator=gate["comparator"], threshold=gate["threshold"])
         result = results[key]
         result["scope"] = "cohort" if key in bindings else "dataset" if truth else info["binding"]
+        if "precision" in gate:
+            result["precision"] = gate["precision"]
         if key in bindings:
             result["cohort_id"] = bindings[key].get("cohort", {}).get("id")
         if key in groups:

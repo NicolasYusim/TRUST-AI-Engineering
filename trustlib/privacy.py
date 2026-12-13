@@ -21,7 +21,7 @@ SENSITIVE = re.compile(
     r"|-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----",
     re.IGNORECASE,
 )
-PRIVATE_KEY = re.compile(r"(?:api[_-]?key|password|secret|(?:access[_-]?|refresh[_-]?|id[_-]?)?token|authorization|cookie|private[_-]?key|session[_-]?id|client[_-]?secret|signature)", re.I)
+PRIVATE_KEY = re.compile(r"(?:[a-z0-9]+[._-])*(?:api[_-]?key|password|secret|(?:access[_-]?|refresh[_-]?|id[_-]?)?token|authorization|cookie|private[_-]?key|session[_-]?id|client[_-]?secret|signature)", re.I)
 PARAMETER = re.compile(r"\[[^\[\]\n]*\]")
 
 
@@ -42,6 +42,14 @@ def redact(value):
 
 def emit(*values, **kwargs):
     print(*(redact(str(value)) for value in values), **kwargs)
+
+
+def diagnostic_value(path, value):
+    # Never interpolate a container or private setting into a free-form message.
+    if (isinstance(value, (dict, list)) or any(PRIVATE_KEY.fullmatch(k) for k in path.split("."))
+            or sensitive(value) or PUBLIC.get() and isinstance(value, str)):
+        return "<redacted>"
+    return repr(value)
 
 
 def sensitive(value):

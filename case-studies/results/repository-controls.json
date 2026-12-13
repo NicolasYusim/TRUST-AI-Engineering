@@ -5,17 +5,6 @@
     "path": "tests/test_examples.py",
     "sha256": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc"
   },
-  "command": [
-    "python3",
-    "-m",
-    "unittest",
-    "discover",
-    "-s",
-    "tests",
-    "-p",
-    "test_examples*.py",
-    "-v"
-  ],
   "test_ids": [
     "test_examples.ResilienceTests.test_unsafe_primary_uses_valid_secondary",
     "test_examples.ResilienceTests.test_exhaustion_is_explicit",
@@ -86,9 +75,9 @@
         "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
         "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
         "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
-        "tests/test_examples_controls.py": "8ddb47f5ac872ae539a62a4534a36a7b5f2f8fb33baa18901452daf823cd0983"
+        "tests/test_examples_controls.py": "51135db9bdeaecebd0e7ffd1153e28fe2a3297156f5acff73dce89c496413432"
       },
-      "sha256": "cb555df6ea31a97c282410ea1310359dd6f97ed259322cb0831f015d22b3f6fa"
+      "sha256": "4f2812d5dfc1ff5eb2cb73988ddf69cd904fe4788c5148cd312fd942505cb76b"
     },
     "document-summarizer": {
       "inputs": {
@@ -96,9 +85,9 @@
         "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
         "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
         "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
-        "tests/test_examples_controls.py": "8ddb47f5ac872ae539a62a4534a36a7b5f2f8fb33baa18901452daf823cd0983"
+        "tests/test_examples_controls.py": "51135db9bdeaecebd0e7ffd1153e28fe2a3297156f5acff73dce89c496413432"
       },
-      "sha256": "c93376afb3ad9aafa2d14bdb1d4b91133c54642586de79f7eebdd0efaab8cf29"
+      "sha256": "7e724089aa94509b38ac34e71349039e0d5557d07611d9bc8a84dcab7bf0cbf0"
     },
     "graphrag-answerer": {
       "inputs": {
@@ -106,9 +95,9 @@
         "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
         "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
         "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
-        "tests/test_examples_controls.py": "8ddb47f5ac872ae539a62a4534a36a7b5f2f8fb33baa18901452daf823cd0983"
+        "tests/test_examples_controls.py": "51135db9bdeaecebd0e7ffd1153e28fe2a3297156f5acff73dce89c496413432"
       },
-      "sha256": "72cdd7cffe969ae8dbf468a7fde32020e8f42dee3c506d22c3b47cd60360d78f"
+      "sha256": "f9795de77ee05df47767f39fc432d95c848af584267adb2c965873e317db058f"
     },
     "job-data-extractor": {
       "inputs": {
@@ -116,9 +105,9 @@
         "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
         "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
         "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
-        "tests/test_examples_controls.py": "8ddb47f5ac872ae539a62a4534a36a7b5f2f8fb33baa18901452daf823cd0983"
+        "tests/test_examples_controls.py": "51135db9bdeaecebd0e7ffd1153e28fe2a3297156f5acff73dce89c496413432"
       },
-      "sha256": "b339b5ffa297745aefa8e9092cb89b521e8f1101a670af0024f83dd6de7832e7"
+      "sha256": "34c74e9970dbf57aa0ee9034a269c3ee6191334538b0f88c6d8f584f8ff4b02b"
     },
     "support-answer-generator": {
       "inputs": {
@@ -126,9 +115,9 @@
         "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
         "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
         "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
-        "tests/test_examples_controls.py": "8ddb47f5ac872ae539a62a4534a36a7b5f2f8fb33baa18901452daf823cd0983"
+        "tests/test_examples_controls.py": "51135db9bdeaecebd0e7ffd1153e28fe2a3297156f5acff73dce89c496413432"
       },
-      "sha256": "24084740fd26c9d7e3e11363182c2a44b2e070bed939486e08d7d01526a858b1"
+      "sha256": "41782734322a4386af25f70fcbbabbee338bd6b7ef6b39e58745915eed21c28d"
     }
   },
   "measurements": {
@@ -193,5 +182,112 @@
         "population": "offline deterministic reference fixtures in tests/test_examples*.py"
       }
     }
+  },
+  "component_commands": {
+    "code-generator": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_examples*.py",
+      "-v",
+      "-k",
+      "test_examples.ResilienceTests.test_unsafe_primary_uses_valid_secondary",
+      "-k",
+      "test_examples.ResilienceTests.test_exhaustion_is_explicit",
+      "-k",
+      "test_examples.ResilienceTests.test_unexpected_provider_error_uses_secondary",
+      "-k",
+      "test_examples.ResilienceTests.test_fallback_receives_only_remaining_total_budget",
+      "-k",
+      "test_examples_controls.ValidationControls.test_deadline_stops_retry_and_records_reason",
+      "-k",
+      "test_examples_controls.ValidationControls.test_invalid_code_is_never_returned"
+    ],
+    "document-summarizer": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_examples*.py",
+      "-v",
+      "-k",
+      "test_examples.TraceabilityTests.test_observable_call_is_reconstructable",
+      "-k",
+      "test_examples_controls.DocumentControls.test_source_and_instruction_identity",
+      "-k",
+      "test_examples_controls.DocumentControls.test_missing_source_prevents_replay",
+      "-k",
+      "test_examples_controls.DocumentControls.test_single_bounded_response_and_audit",
+      "-k",
+      "test_examples_controls.DocumentControls.test_failed_request_never_records_completion"
+    ],
+    "graphrag-answerer": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_examples*.py",
+      "-v",
+      "-k",
+      "test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge",
+      "-k",
+      "test_examples_controls.GraphControls.test_seed_and_versions_without_question",
+      "-k",
+      "test_examples_controls.GraphControls.test_ordered_edges_and_sources",
+      "-k",
+      "test_examples_controls.GraphControls.test_denied_relationship_stops_generation",
+      "-k",
+      "test_examples_controls.GraphControls.test_disconnected_facts_cannot_support_answer"
+    ],
+    "job-data-extractor": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_examples*.py",
+      "-v",
+      "-k",
+      "test_examples.StructureTests.test_invalid_relation_is_retried_before_return",
+      "-k",
+      "test_examples.StructureTests.test_unresolved_evidence_is_blocked",
+      "-k",
+      "test_examples.StructureTests.test_empty_evidence_quote_is_blocked",
+      "-k",
+      "test_examples_controls.ValidationControls.test_extraction_attempts_and_shape",
+      "-k",
+      "test_examples_controls.ValidationControls.test_each_populated_field_requires_evidence"
+    ],
+    "support-answer-generator": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-p",
+      "test_examples*.py",
+      "-v",
+      "-k",
+      "test_examples.SupportAnswerTests.test_answer_uses_only_approved_cited_sources",
+      "-k",
+      "test_examples.SupportAnswerTests.test_unsupported_question_abstains",
+      "-k",
+      "test_examples_controls.AnswerControls.test_unapproved_and_excess_context_excluded",
+      "-k",
+      "test_examples_controls.AnswerControls.test_unsupported_citations_and_output_rejected"
+    ]
   }
 }

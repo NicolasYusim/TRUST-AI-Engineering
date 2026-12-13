@@ -21,8 +21,10 @@ The demo doubles the weights of a two-feature classifier in a temporary project.
 
 If your own Python scripts import `trustlib`, activate the project virtual environment and run `python -m pip install trust-ai-engineering` there. The pipx and uvx environments are isolated from your project.
 
-In your project, run `trust init`, then `trust add path/to/component.py`. Review the draft and its evidence requirements with `trust check`. A draft blocks CI until an owner resolves the outstanding controls. Test commands run in your project environment.
+To track a file and passing tests, run `trust init --minimal`, `trust track model.json --tests tests/test_model.py` and `trust check`. Review changes before refreshing the baseline.
 
-For case-level scores, bind the profile to a [reviewed dataset](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.2.7/docs/verification.md#score-a-profile-from-individual-predictions). Run `trust eval preflight MANIFEST --profile NAME` to check the inputs before calling a model. Use `trust doctor --privacy` to check for sensitive test parameters and visible raw runs before sharing a project.
+For a full component, run `trust init`, then `trust add path/to/component.py`. Review the draft and its evidence requirements with `trust check`. A draft blocks CI until an owner resolves the outstanding controls. Test commands run in your project environment.
+
+For case-level scores, bind the profile to a [reviewed dataset](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.2.8/docs/verification.md#score-a-profile-from-individual-predictions). Run `trust eval preflight MANIFEST --profile NAME` to check the inputs before calling a model. Use `trust doctor --privacy` to check for sensitive test parameters and visible raw runs before sharing a project.
 
 [Getting started](https://github.com/NicolasYusim/TRUST-AI-Engineering#use-in-your-own-repository) · [GitHub Action](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/main/docs/github-action.md) · [Evaluation profiles](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/main/docs/evaluation-runs.md) · [Source](https://github.com/NicolasYusim/TRUST-AI-Engineering)

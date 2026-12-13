@@ -157,7 +157,12 @@
     "suite": {
       "path": "tests/test_examples.py",
       "sha256": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
-      "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_examples*.py", "-v"],
+      "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_examples*.py", "-v",
+        "-k", "test_examples.TraceabilityTests.test_observable_call_is_reconstructable",
+        "-k", "test_examples_controls.DocumentControls.test_source_and_instruction_identity",
+        "-k", "test_examples_controls.DocumentControls.test_missing_source_prevents_replay",
+        "-k", "test_examples_controls.DocumentControls.test_single_bounded_response_and_audit",
+        "-k", "test_examples_controls.DocumentControls.test_failed_request_never_records_completion"],
       "test_ids": ["test_examples.TraceabilityTests.test_observable_call_is_reconstructable", "test_examples_controls.DocumentControls.test_source_and_instruction_identity", "test_examples_controls.DocumentControls.test_missing_source_prevents_replay", "test_examples_controls.DocumentControls.test_single_bounded_response_and_audit", "test_examples_controls.DocumentControls.test_failed_request_never_records_completion"],
       "population": "offline deterministic reference fixtures in tests/test_examples*.py",
       "evaluated_at": "2026-12-13",

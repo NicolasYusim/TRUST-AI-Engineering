@@ -158,7 +158,12 @@
     "suite": {
       "path": "tests/test_examples.py",
       "sha256": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
-      "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_examples*.py", "-v"],
+      "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_examples*.py", "-v",
+        "-k", "test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge",
+        "-k", "test_examples_controls.GraphControls.test_seed_and_versions_without_question",
+        "-k", "test_examples_controls.GraphControls.test_ordered_edges_and_sources",
+        "-k", "test_examples_controls.GraphControls.test_denied_relationship_stops_generation",
+        "-k", "test_examples_controls.GraphControls.test_disconnected_facts_cannot_support_answer"],
       "test_ids": ["test_examples.TraceabilityTests.test_graphrag_trace_records_every_selected_edge", "test_examples_controls.GraphControls.test_seed_and_versions_without_question", "test_examples_controls.GraphControls.test_ordered_edges_and_sources", "test_examples_controls.GraphControls.test_denied_relationship_stops_generation", "test_examples_controls.GraphControls.test_disconnected_facts_cannot_support_answer"],
       "population": "offline deterministic reference fixtures in tests/test_examples*.py",
       "evaluated_at": "2026-12-13",

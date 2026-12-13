@@ -1,0 +1,13 @@
+{
+  "json.schemas": [
+    {"fileMatch": ["/components/*/trust.yaml", "/case-studies/external/micrograd/trust.yaml"], "url": "./schema/trust.schema.json"},
+    {"fileMatch": ["/exceptions/*.yaml"], "url": "./schema/exception.schema.json"},
+    {"fileMatch": ["/evals/*protocol.json", "/case-studies/stratified/protocol.json", "/case-studies/external/micrograd/overlay/run-protocol.json"], "url": "./schema/protocol.schema.json"},
+    {"fileMatch": ["/case-studies/runs/????????-????-????-????-????????????.json", "/.trust/runs/*/run.json"], "url": "./schema/run.schema.json"}
+  ],
+  "files.associations": {
+    "**/components/*/trust.yaml": "json",
+    "**/exceptions/*.yaml": "json",
+    "**/micrograd/trust.yaml": "json"
+  }
+}

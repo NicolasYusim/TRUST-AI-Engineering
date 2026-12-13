@@ -1,0 +1,30 @@
+# Sign and verify evaluation runs
+
+Use this optional check when a reviewer needs to know which trusted evaluator accepted a measurement for a specific Git revision. The ordinary run digest detects changed bytes. An OpenSSH signature also requires a key accepted by the verifier.
+
+## Trust setup
+
+Use Git and an OpenSSH installation with `ssh-keygen -Y sign` and `-Y verify`. Keep a dedicated signing key outside the project, available only to a trusted evaluator. Supply an independently managed allowed signers file with a line of the form `trust-evaluator ssh-ed25519 PUBLIC_KEY_BASE64`. Use the public key body in place of the placeholder. Pin this file outside the change under review. Never pass signing credentials to a pull request, producer or test runner.
+
+## Sign an existing measurement
+
+From the repository root, set `MANIFEST`, `RUN_ID` and `SIGNING_KEY`. Use a clean checkout of the commit containing the measured inputs. Transfer the private measurement separately to the trusted signer. Review the evaluation, then run
+
+```sh
+trust eval sign "$MANIFEST" --run-id "$RUN_ID" --key "$SIGNING_KEY" --evaluator-version 1.0
+```
+
+The signer rechecks the decision and approvals, compares declared inputs with committed bytes and creates `run.attestation.json` beside the private `run.json`. A published record uses `<id>.attestation.json`. Existing attestations are never overwritten. The signed statement includes the run ID, digest, Git commit, numeric evaluator version, CLI version and, on GitHub Actions, the invocation ID. It omits the workstation, key path, email and raw outputs. The signature identifies a public key. Review that link before sharing it.
+
+## Enforce a signature
+
+Check out the signed commit and restore both files. Set `ALLOWED_SIGNERS` to the trusted file.
+
+```sh
+trust verify "$MANIFEST" --run-id "$RUN_ID" --require-signature "$ALLOWED_SIGNERS"
+trust check --require-run "$COMPONENT:$PROFILE=$RUN_ID" --require-signature "$ALLOWED_SIGNERS"
+```
+
+To enforce verification in the ticket runtime too, add `"required_run_checks": ["dataset", "independent_scoring", "signature"]` to the appropriate tier or authority rule. The two lists combine. Each item is optional. With any rule active, `check` requires a selected run for every affected component. Use `TicketRuntime(database, root, allowed_signers=path)` to require signatures on all claims or supply `TRUST_ALLOWED_SIGNERS` when the policy requests one. The authority rechecks evidence at registration, permit issuance and execution. Run policy applies to consumption. Producing a record alone grants no authority.
+
+A signature attests to the signer's statement. It cannot establish that the producer was honest, that the claimed CI job ran the evaluation, or that a signer is still authorized outside the supplied trust file. The CI ID is a signed assertion. Verify the job independently. A different Git commit requires a new attestation. Existing unsigned records work under the default policy. Keep private records and keys out of source archives.

@@ -14,7 +14,17 @@
     "tests",
     "-p",
     "test_examples*.py",
-    "-v"
+    "-v",
+    "-k",
+    "test_examples.UtilityTests.test_measured_reference_sequence",
+    "-k",
+    "test_examples.UtilityTests.test_generated_answer_is_not_reused",
+    "-k",
+    "test_examples.UtilityTests.test_reference_output_token_limit_is_enforced",
+    "-k",
+    "test_examples_controls.CacheControls.test_cache_partition_and_expiry",
+    "-k",
+    "test_examples_controls.CacheControls.test_context_bypasses_published_cache"
   ],
   "test_ids": [
     "test_examples.UtilityTests.test_measured_reference_sequence",
@@ -45,9 +55,9 @@
         "policies/risk-tiers.yaml": "0c4cc03db02f75c8be1b6962ce911d708a56aa2436248c8998b0e6c2a83df3c7",
         "tests/helpers.py": "fce82ac20b160c4169120d617017d8b81b2552ff9158ad44195c6813ece2fd9c",
         "tests/test_examples.py": "a79d88defa1f6c79b837204b10c3bd6f261b48c7da046ab5e61043f6420f24cc",
-        "tests/test_examples_controls.py": "8ddb47f5ac872ae539a62a4534a36a7b5f2f8fb33baa18901452daf823cd0983"
+        "tests/test_examples_controls.py": "51135db9bdeaecebd0e7ffd1153e28fe2a3297156f5acff73dce89c496413432"
       },
-      "sha256": "1b7df403a1af89495cb43f1fd8c54dadadaa0d2b3380a7c6aabb74dfd52bad61"
+      "sha256": "e5daa540a3166140056aa5af40b2937f933e0eaccb37daaf88174a0b689a07b3"
     }
   },
   "measurements": {

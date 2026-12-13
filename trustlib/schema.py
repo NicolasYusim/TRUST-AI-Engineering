@@ -92,19 +92,17 @@ def validate_schema(
 ) -> list[str]:
     """Validate the deliberately small JSON Schema subset used by this repository."""
 
-    if "$ref" in schema:
-        return validate_schema(
-            value,
-            resolve_ref(schema_root, schema["$ref"]),
-            schema_root,
-            path,
-        )
+    from .privacy import diagnostic_value
 
     errors: list[str] = []
+    if "$ref" in schema:
+        errors.extend(validate_schema(value, resolve_ref(schema_root, schema["$ref"]), schema_root, path))
+        if len(schema) == 1:
+            return errors
     if "const" in schema and value != schema["const"]:
-        errors.append(f"{path}: expected constant {schema['const']!r}")
+        errors.append(f"{path}: expected constant {diagnostic_value(path, schema['const'])}")
     if "enum" in schema and value not in schema["enum"]:
-        errors.append(f"{path}: {value!r} is not one of {schema['enum']!r}")
+        errors.append(f"{path}: {diagnostic_value(path, value)} is not one of the allowed values")
 
     expected_type = schema.get("type")
     type_ok = True
@@ -175,6 +173,8 @@ def validate_schema(
     if isinstance(value, str):
         if len(value.strip()) < schema.get("minLength", 0):
             errors.append(f"{path}: string is too short")
+        if "maxLength" in schema and len(value) > schema["maxLength"]:
+            errors.append(f"{path}: string is too long")
         pattern = schema.get("pattern")
         if pattern and not re.search(pattern, value):
             errors.append(f"{path}: does not match {pattern!r}")
@@ -184,6 +184,8 @@ def validate_schema(
                 errors.append(f"{path}: expected an HTTP(S) URI")
         if schema.get("format") == "date":
             try:
+                if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+                    raise ValueError
                 dt.date.fromisoformat(value)
             except ValueError:
                 errors.append(f"{path}: expected an ISO date")
@@ -220,3 +222,26 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(65536), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def check_schema_keywords(node):
+    """Reject unsupported constraints in customized component and exception schemas."""
+    known = {"$schema", "$id", "$defs", "title", "description", "$comment", "examples", "default",
+             "$ref", "enum", "type", "const", "properties", "additionalProperties", "required",
+             "minProperties", "minItems", "uniqueItems", "items", "minimum", "maximum", "minLength",
+             "maxLength", "pattern", "format"}
+    if not isinstance(node, dict):
+        raise ValueError("expected a schema object")
+    unknown = node.keys() - known
+    if unknown:
+        raise ValueError(f"unsupported schema keyword: {sorted(unknown)[0]}")
+    if ("type" in node and node["type"] not in ("string", "object", "boolean", "number", "integer", "array")
+            or "format" in node and node["format"] not in ("date", "uri")):
+        raise ValueError("unsupported schema type or format")
+    for key in ("properties", "$defs"):
+        for child in node.get(key, {}).values():
+            check_schema_keywords(child)
+    if "items" in node:
+        check_schema_keywords(node["items"])
+    if type(node.get("additionalProperties", True)) is not bool:
+        check_schema_keywords(node["additionalProperties"])

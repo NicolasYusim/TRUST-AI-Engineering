@@ -1,0 +1,10 @@
+{"id": "ticket-01", "text": "I was charged twice for the same order", "expected_queue": "billing", "review_required": false}
+{"id": "ticket-02", "text": "Please refund the duplicate payment", "expected_queue": "billing", "review_required": false}
+{"id": "ticket-03", "text": "I cannot login to my account", "expected_queue": "account", "review_required": false}
+{"id": "ticket-04", "text": "I need to change my email address", "expected_queue": "account", "review_required": false}
+{"id": "ticket-05", "text": "Where can I find package tracking?", "expected_queue": "shipping", "review_required": false}
+{"id": "ticket-06", "text": "My package is late", "expected_queue": "shipping", "review_required": false}
+{"id": "ticket-07", "text": "The mobile app crashes on launch", "expected_queue": "technical", "review_required": false}
+{"id": "ticket-08", "text": "The dashboard shows error 500", "expected_queue": "technical", "review_required": false}
+{"id": "ticket-09", "text": "Something feels wrong", "expected_queue": "unknown", "review_required": true}
+{"id": "ticket-10", "text": "Please help me again", "expected_queue": "unknown", "review_required": true}

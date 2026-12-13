@@ -3,5 +3,6 @@
 import json
 from evaluation import measure
 
-accuracy, calls = measure()
-print(json.dumps({"values": {"metrics.accuracy": accuracy, "metrics.max_attempts": calls}}))
+rows = []
+accuracy, calls = measure(rows)
+print(json.dumps({"cases": rows, "values": {"metrics.accuracy": accuracy, "metrics.max_attempts": calls}}))

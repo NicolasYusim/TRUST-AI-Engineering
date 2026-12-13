@@ -117,7 +117,7 @@ def portable_report(report, root):
             structural = not in_configuration and parent in {"metrics", "gates", "required_tests", "control_outcomes", "control_tests"}
             return {clean(key): "redacted" if (
                         (not structural and PRIVATE_KEY.fullmatch(key)) or
-                        (PUBLIC.get() and key in {"configuration", "disagreements", "adapter"}))
+                        (PUBLIC.get() and not structural and key in {"configuration", "disagreements", "adapter"}))
                     else clean(item, key, in_configuration or key == "configuration") for key, item in value.items()}
         return value
 

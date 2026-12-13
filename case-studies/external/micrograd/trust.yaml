@@ -22,6 +22,7 @@
     ],
     "dependencies": [
       "model.json",
+      "cases.json",
       "evaluation.py",
       "micrograd/__init__.py",
       "micrograd/engine.py",
@@ -185,7 +186,7 @@
   "evaluation": {
     "suite": {
       "path": "tests/test_classifier.py",
-      "sha256": "e726e342a332ccd34deda52b7ee2b8f70eb6426ef37c736e9306452d40957720",
+      "sha256": "967ed700686fac671f17263d2ba9d75be6fbaf6ceea7e6d3b066a0f21d93b589",
       "command": [
         "python3",
         "-m",

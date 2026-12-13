@@ -58,6 +58,12 @@ def replay(root, upstream):
     if status != "passed":
         raise RuntimeError(f"fresh classifier evaluation {status}")
     run("trust", "verify", relative, "--run-id", run_id)
+    inventory = subprocess.check_output(["trust", "inventory"], cwd=root)
+    (root / ".trust/inventory.json").write_bytes(inventory)
+    run("trust", "lint", "--strict")
+    run("trust", "doctor", "--strict", "--privacy")
+    run("trust", "check", "--require-run", "classifier:offline=" + run_id,
+        "--require-dataset", "--require-independent-scoring", "--require-inventory", "--require-measurements")
 
 
 

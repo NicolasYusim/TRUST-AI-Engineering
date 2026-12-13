@@ -38,6 +38,7 @@
         "properties": {
           "comparator": {"enum": [">=", ">", "<=", "<", "=="]},
           "threshold": {"type": "number"},
+          "precision": {"type": "integer", "minimum": 0, "maximum": 15},
           "scope": {"enum": ["dataset", "cohort"]},
           "cohort_id": {"type": "string", "minLength": 1},
           "scorer": {"enum": ["accuracy", "exact_match", "unsafe_route_rate", "review_rate", "producer"]}

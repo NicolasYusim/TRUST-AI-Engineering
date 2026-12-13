@@ -24,6 +24,9 @@ inputs:
   public:
     description: Hide parameter groups in public reports.
     default: 'false'
+  require-signature:
+    description: Trusted OpenSSH allowed signers file for every required run.
+    default: ''
   require-run:
     description: One component:profile=run-id requirement per line.
     required: false
@@ -48,6 +51,7 @@ runs:
         TRUST_REQUIRE_DATASET: ${{ inputs.require-dataset }}
         TRUST_REQUIRE_INDEPENDENT_SCORING: ${{ inputs.require-independent-scoring }}
         TRUST_PUBLIC: ${{ inputs.public }}
+        TRUST_SIGNERS: ${{ inputs.require-signature }}
         TRUST_REQUIRE_RUN: ${{ inputs.require-run }}
       run: |
         set -euo pipefail
@@ -92,6 +96,9 @@ runs:
           false) ;;
           *) echo "public must be true or false" >&2; exit 2 ;;
         esac
+        if [[ -n "$TRUST_SIGNERS" ]]; then
+          args+=(--require-signature "$TRUST_SIGNERS")
+        fi
         while IFS= read -r requirement; do
           if [[ -n "$requirement" ]]; then
             args+=(--require-run "$requirement")

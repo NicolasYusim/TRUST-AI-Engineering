@@ -22,7 +22,7 @@ def _prepare(root):
     with contextlib.redirect_stdout(io.StringIO()):
         if _init_project(root):
             raise ValueError("could not initialize the example")
-    for name in ("evaluation.py", "model.json", "tests/test_classifier.py",
+    for name in ("evaluation.py", "cases.json", "model.json", "tests/test_classifier.py",
                  "docs/runbooks/classifier.md", "docs/threat-models/classifier.md"):
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -30,7 +30,7 @@ def _prepare(root):
     shutil.copyfile(Path(__file__).with_name("demo_classifier.py"), root / "classifier.py")
     manifest = json.loads((fixture / "trust.yaml").read_text(encoding="utf-8"))
     manifest["description"] = "Offline linear classifier with four synthetic input pairs."
-    manifest["implementation"]["dependencies"] = ["model.json", "evaluation.py", ".trust/policies/risk-tiers.yaml"]
+    manifest["implementation"]["dependencies"] = ["model.json", "cases.json", "evaluation.py", ".trust/policies/risk-tiers.yaml"]
     del manifest["evaluation"]["generation"]
     path = root / ".trust/components/classifier/trust.yaml"
     write_json(path, manifest)

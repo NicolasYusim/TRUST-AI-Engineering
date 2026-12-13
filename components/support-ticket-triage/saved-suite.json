@@ -1,0 +1,25 @@
+{
+  "tests": [
+    "tests/test_examples_triage.py"
+  ],
+  "test_ids": [
+    "test_examples_triage.FreshTriageTests.test_triage_review_and_recorded_rows"
+  ],
+  "command": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-p",
+    "test_examples*.py",
+    "-v",
+    "-k",
+    "test_examples.TestabilityTests.test_candidate_passes_predeclared_gate",
+    "-k",
+    "test_examples.TestabilityTests.test_unknown_abstains",
+    "-k",
+    "test_examples_triage.FreshTriageTests.test_triage_review_and_recorded_rows"
+  ]
+}

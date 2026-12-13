@@ -1,6 +1,7 @@
 """Check a generation profile in the same input copy used by the producer."""
 
 import ast
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,25 @@ def copy_inputs(root, spec, checkout):
         shutil.copyfile(source, target)
         if sha256_file(target) != expected:
             raise ValueError(f"input changed while preparing the run: {relative}")
+
+
+def pytest_inputs(root, tests):
+    """Conservatively include configuration and ancestor fixtures in the test tree."""
+    for folder in sorted({parent for name in tests for parent in Path(name).parents}):
+        if folder.is_absolute() or ".." in folder.parts:
+            raise ValueError("test paths must be repository relative")
+        for config, section in (("conftest.py", None), ("pytest.ini", None), (".pytest.ini", None),
+                                ("pytest.toml", None), (".pytest.toml", None),
+                                ("pyproject.toml", "tool.pytest"), ("tox.ini", "pytest"), ("setup.cfg", "tool:pytest")):
+            name = (folder / config).as_posix()
+            if not (root / name).is_file():
+                continue
+            path, error = repository_file(root, name)
+            if error:
+                raise ValueError("invalid pytest input")
+            if not section or re.search(r"(?m)^\s*\[\s*" + re.escape(section) + r"(?:\.|\s*\])",
+                                        path.read_text(encoding="utf-8")):
+                yield name
 
 
 def check_inputs(root, spec):
@@ -48,15 +68,24 @@ def check_inputs(root, spec):
                 name = candidate.as_posix()
                 if test in tests_for_file(spec, name) and (root / candidate).is_file():
                     targets.add(name)
+    if command[2] == "pytest":
+        targets.update(pytest_inputs(root, tuple(targets)))
     for name in sorted(targets):
         if name not in files:
             raise ValueError(f"{name} missing from isolated checkout. Declare it in protocol inputs.")
+    resolved = {i for path in files if path.endswith(".py") for i in tests_for_file(spec, path)}
+    missing = sorted(set(spec["test_ids"]) - resolved)
+    if missing:
+        raise ValueError(f"required test ID {missing[0]} has no declared test module in the fingerprint")
+    targets = {target for target in targets if target.endswith(".py")}
+    targets.update(path for path in files if path.endswith(".py") and tests_for_file(spec, path))
     test_roots = [Path("."), *sorted({Path(t).parent for t in targets})]
     if command[2] == "unittest":
         test_roots.insert(0, start)
     return {
         "tests": _imports(root, files, sorted(targets), test_roots, "tests"),
-        "producer": _imports(root, files, [spec["producer"]], [Path(spec["producer"]).parent], "producer"),
+        "producer": _imports(root, files, [spec["producer"]], [Path(spec["producer"]).parent], "producer")
+                    if "producer" in spec else set(),
     }
 
 

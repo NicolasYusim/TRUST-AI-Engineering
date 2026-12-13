@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS events (
 
 
 class TicketRuntime:
-    def __init__(self, database: Path, root: Path):
+    def __init__(self, database: Path, root: Path, *, allowed_signers=None):
+        self.allowed_signers = allowed_signers
         self.root = root.resolve()
         self.db = sqlite3.connect(database, timeout=15, isolation_level=None)
         self.db.row_factory = sqlite3.Row
@@ -123,7 +124,7 @@ class TicketRuntime:
             self._log("withdraw", actor, json.dumps([tenant, queue]))
 
     def register(self, manifest, run_id):
-        record = verify_run(self.root, manifest, run_id)
+        record = verify_run(self.root, manifest, run_id, allowed_signers=self.allowed_signers)
         if record["status"] != "passed":
             raise Denied("evaluation failed its gates")
         spec = record["spec"]
@@ -164,7 +165,7 @@ class TicketRuntime:
         if not self.db.execute("SELECT 1 FROM tickets WHERE tenant=? AND ticket=?", (tenant, ticket)).fetchone():
             raise Denied("unknown ticket in tenant")
         try:
-            record = verify_run(self.root, claim["manifest"], claim["run_id"])
+            record = verify_run(self.root, claim["manifest"], claim["run_id"], allowed_signers=self.allowed_signers)
             granted_path = self._manifest(grant["manifest"])
         except (OSError, ValueError, KeyError) as exc:
             raise Denied(f"claim {revision} is stale: {exc}") from exc

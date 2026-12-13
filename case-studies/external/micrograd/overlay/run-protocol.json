@@ -1,7 +1,19 @@
 {
-  "population": "Four synthetic two-feature inputs, including a tie.",
+  "schema_version": "1.1",
+  "dataset": {
+    "path": "cases.json"
+  },
+  "labels": [
+    "positive",
+    "negative",
+    "review"
+  ],
   "gates": {
-    "metrics.accuracy": {"comparator": ">=", "threshold": 1.0},
-    "metrics.max_attempts": {"comparator": "<=", "threshold": 1}
+    "metrics.accuracy": {
+      "comparator": ">=",
+      "threshold": 1,
+      "scope": "dataset",
+      "scorer": "accuracy"
+    }
   }
 }

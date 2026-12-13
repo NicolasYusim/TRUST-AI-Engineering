@@ -24,6 +24,8 @@ Changed inputs: model.json
 
 We wrote the classifier and synthetic cases for this experiment using [Andrej Karpathy's micrograd](https://github.com/karpathy/micrograd). The upstream maintainers had no role in the experiment.
 
+For a harder example, [compare two local classifiers on 120 synthetic tickets](case-studies/stratified/README.md). The candidate gets 88 right and misses the 80% threshold.
+
 ## Quick start
 
 To keep the `trust` command on your PATH, install [trust-ai-engineering from PyPI](https://pypi.org/project/trust-ai-engineering/) with Python 3.10 or later and pipx.
@@ -38,7 +40,7 @@ The offline demo uses a small linear classifier and the same four cases and two 
 To install this GitHub release directly, use the tagged source.
 
 ```sh
-pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.7'
+pipx install 'git+https://github.com/NicolasYusim/TRUST-AI-Engineering.git@v0.2.8'
 trust --version
 ```
 
@@ -56,6 +58,20 @@ This installation also provides `trust`. See [interpreter selection](docs/evalua
 Upgrading from an earlier version? Review the [policy and report changes](docs/migration-0.2.md) before running `trust init` again. From a checkout, run `./trust demo` directly. The full [micrograd replay](case-studies/external/micrograd/README.md) uses a pinned upstream checkout.
 
 ## Use in your own repository
+
+### Track one file and its tests
+
+If you already have a model and a test file, start with a small baseline.
+
+```sh
+trust init --minimal
+trust track model.json --tests tests/test_model.py
+trust check
+```
+
+Review and commit `.trust/track.json`. Changing a file breaks the check even if its tests still pass. To accept a reviewed change, repeat `trust track` with `--refresh`. Include local helpers and configuration with repeatable `--dependency FILE`. Use `--runner pytest` for pytest. Tracking records hashes and passing test IDs. It makes no claims about accuracy, controls or approvals. [Tracking and upgrades](docs/migration-0.2.md#from-027)
+
+### Declare controls and measurements
 
 Choose a Python component. If its predictions depend on a model file, include it when creating the draft.
 
@@ -82,7 +98,7 @@ If automatic discovery misses tests behind a public API, supply one `--tests FIL
 Add the [GitHub Action](docs/github-action.md) after checkout, Python setup and project dependency installation.
 
 ```yaml
-- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.7
+- uses: NicolasYusim/TRUST-AI-Engineering@v0.2.8
   with:
     sarif: 'true'
     public: 'true'
@@ -108,7 +124,7 @@ Changing the profile's prompt invalidates this record even if the component's or
 
 ### Reports, fresh evaluations and runtime permits
 
-Use `trust check --json-out report.json --sarif-out results.sarif` for a machine-readable CI decision and source annotations. `trust eval run` records an evaluation under its own run ID. `trust compare` compares two completed runs on the same protocol and inputs. The SQLite ticket adapter can bind a single local action to a verified run and revoke that authority before execution. [Evaluation commands](docs/evaluation-runs.md) · [Measured Codex comparison](case-studies/codex-triage.md) · [Ticket runtime](docs/ticket-runtime.md)
+Use `trust check --json-out report.json --sarif-out results.sarif` for a machine-readable CI decision and source annotations. `trust eval run` records an evaluation under its own run ID. `trust compare` compares two completed runs on the same protocol and inputs. The SQLite ticket adapter can bind a single local action to a verified run and revoke that authority before execution. [Signed runs](docs/provenance.md) · [Evaluation commands](docs/evaluation-runs.md) · [Measured Codex comparison](case-studies/codex-triage.md) · [Ticket runtime](docs/ticket-runtime.md)
 
 ### When a control has an exception
 

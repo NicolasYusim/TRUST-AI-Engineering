@@ -9,10 +9,13 @@ from evaluation import measure
 
 class ClassifierTests(unittest.TestCase):
     def test_classification(self):
-        accuracy, calls = measure()
+        rows = []
+        accuracy, calls = measure(rows)
         incoming = os.environ.get("TRUST_EVAL_RESULT")
         if incoming:
-            observed = json.loads(Path(incoming).read_text())["values"]
+            evidence = json.loads(Path(incoming).read_text())
+            self.assertEqual(rows, evidence["cases"])
+            observed = evidence["values"]
             saved_accuracy = observed["metrics.accuracy"]
             saved_calls = observed["metrics.max_attempts"]
         else:
