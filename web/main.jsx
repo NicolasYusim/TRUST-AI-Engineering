@@ -12,9 +12,14 @@ import tickets from '../case-studies/stratified/summary.json'
 
 const cn = (...args) => twMerge(clsx(args))
 const repo = 'https://github.com/NicolasYusim/TRUST-AI-Engineering'
-const source = repo+'/tree/v0.3.2/'
+const source = repo+'/tree/v0.3.3/'
 const command = 'uvx --from trust-ai-engineering trust demo'
 const fifth = command+' --fifth-case'
+const tracking = [
+  'trust init --minimal',
+  'trust track model.json --tests tests/test_model.py',
+  'trust check'
+].join('\n')
 const labels = ['Original', 'Double the weights', 'Re-evaluate']
 const compare = 'trust compare 0d989a7b-da5b-45bb-afde-03b55627365a 9a53c912-6583-4880-b6bb-a5ad3ba0d9fc'
 
@@ -161,7 +166,7 @@ function Film({onOpen}){
         <source src="./films/trailer.webm" type="video/webm"/>
         <track kind="captions" srcLang="en" label="English" src="./films/trailer.vtt"/>
       </video>
-      <a href="./media/#trailer">Transcript and downloads →</a>
+      <a href="./media/#trailer">Transcript and more films →</a>
     </dialog>
   </>
 }
@@ -227,7 +232,7 @@ function Story(){
         <div role="status" aria-atomic="true" className={'trace '+(state?.decision||'ready')}>
           {state?<><strong>{status[step]}</strong>
             <span>{state.correct}/{state.total} correct　{state.passed}/{state.required} tests</span></>:
-            <a href="./docs/quickstart/">Build your first project →</a>}
+            <a href="#track">Try it on your own file →</a>}
         </div>
         <div className="actions">
           <button className="primary" onClick={()=>go((step+1)%chapters.length)}>{action} <span aria-hidden="true">→</span></button>
@@ -269,11 +274,12 @@ function Experience() {
       <Story/>
       <Catalogue/>
       <Demo step={classic} setStep={change} format={format} setFormat={setFormat}/>
-      <section className="outro">
+      <section className="outro" id="track">
         <div className="label">In your repository</div><h2>Start with one file.</h2>
-        <p>Pin a model and its passing tests, then check them on each pull request.</p>
-        <Copy text={'trust init --minimal\\ntrust track model.json --tests tests/test_model.py\\ntrust check'}/>
-        <a href="./docs/github-actions/">GitHub Actions →</a>　<a href="./docs/integrations/">Integrations →</a>
+        <p><a href="./docs/quickstart/">Install the Python CLI</a>, then run these commands in a repository you trust. Replace the paths with your file and its tests.</p>
+        <Copy text={tracking}/>
+        <p>Tracking checks file identity and passing tests. For scores and thresholds, try the <a href="./docs/full/">full example</a>.</p>
+        <a href="./media/#workflow">Watch a real check · 32s →</a>　<a href="./docs/github-actions/">GitHub Actions →</a>
       </section>
     </main>
     <footer className="flex flex-wrap gap-5 justify-between"><Brand/><a href="./changelog/">Release notes</a>

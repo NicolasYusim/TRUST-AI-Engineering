@@ -1,14 +1,31 @@
 # The Fifth Case launch copy
 
-## LinkedIn
+## LinkedIn · Wednesday · Feed, 21 seconds
 
-We changed a classifier's weights and bias. Four predictions stayed correct. Both unit tests passed. Would you merge it?
+Would you merge this change? Four predictions are correct. Both tests pass. The evaluation report belongs to a different model.
 
-The saved report still described the previous model. After we ran the evaluation again, the check passed. Then we supplied one more input. The new model flipped its answer and accuracy fell to 4/5.
+We changed a classifier’s weights and bias. T.R.U.S.T. caught the stale report. Running the evaluation again brought us back to green. Then we added one input the original dataset missed. Accuracy fell to 4/5.
 
-Try the experiment locally with `uvx --from trust-ai-engineering trust demo --fifth-case`. What boundary case would you add to your own evaluation?
+Catch stale AI evaluations before you merge. Replay all four steps locally with this Python CLI.
 
-https://nicolasyusim.github.io/TRUST-AI-Engineering/
+uvx --from trust-ai-engineering trust demo --fifth-case
+
+https://nicolasyusim.github.io/TRUST-AI-Engineering/#fifth
+
+## LinkedIn · Friday · Terminal workflow, 32 seconds
+
+One line changed in model.json. Which saved report needs a second look?
+
+In this small Python project, trust check named the file. Running trust explain model.json showed the previous and current fingerprints. After reviewing the change, we ran the evaluation again. The next check passed.
+
+Try it in an empty directory with the CLI installed.
+
+trust quickstart
+trust check
+
+https://nicolasyusim.github.io/TRUST-AI-Engineering/docs/quickstart/
+
+What would stop you from keeping this check in CI? A short description is enough. Please leave out private code, logs and data.
 
 ## X
 

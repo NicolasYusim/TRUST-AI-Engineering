@@ -1,6 +1,6 @@
 # Check the model behind a passing test
 
-T.R.U.S.T. checks whether your saved AI evaluations match the files in a pull request. It runs the required tests and checks the declared results against your thresholds.
+Catch stale AI evaluations before you merge. T.R.U.S.T. is a Python CLI that checks whether your saved AI evaluations match the files in a pull request. It runs the required tests and checks the declared results against your thresholds.
 
 ```sh
 uvx --from trust-ai-engineering trust demo --fifth-case
@@ -14,10 +14,10 @@ uvx --from trust-ai-engineering trust demo --fifth-case
 - [Evaluation integrations](Integrations.md) covers external exports and classification scores.
 - [Experiments](Experiments.md) explains which conclusions are supported by the synthetic fixtures.
 - [Privacy and upgrades](Privacy.md) covers test IDs, old evidence and SQLite.
-- [Media resources](Media.md) contains the trailer, artwork and brand guide.
-- [Release notes](Changes.md) lists what changed in 0.3.2.
+- [Films](Media.md) shows a real terminal session and the fifth case.
+- [Release notes](Changes.md) lists what changed in 0.3.3.
 
-For a complete example, open the [component contract](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.2/components/support-ticket-triage/trust.yaml) alongside its [verification guide](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.2/docs/verification.md).
+For a complete example, open the [component contract](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.3/components/support-ticket-triage/trust.yaml) alongside its [verification guide](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.3/docs/verification.md).
 
 ## Go further
 

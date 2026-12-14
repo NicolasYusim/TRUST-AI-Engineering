@@ -32,6 +32,9 @@ const audit = async page => {
 try {
   for (const width of [1440,980,821,820,390,320]) {
     const page=await browser.newPage({viewport:{width,height:width===320?568:width<=821?800:900},reducedMotion:width<500?'reduce':'no-preference'})
+    await page.addInitScript(()=>{
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}})
+    })
     const errors=[]
     page.on('pageerror',err=>errors.push(err.message))
     page.on('request',r=>{if(new URL(r.url()).origin!==new URL(url).origin)errors.push(r.url())})
@@ -105,6 +108,12 @@ try {
     await page.locator('.steps').getByRole('button',{name:/Re-evaluate/}).click()
     assert.match(await panel.innerText(),/PASS/)
 
+    const commands='trust init --minimal\ntrust track model.json --tests tests/test_model.py\ntrust check'
+    const setup=page.locator('#track')
+    assert.equal(await setup.locator('code').textContent(),commands)
+    await setup.getByRole('button',{name:'Copy command'}).click()
+    assert.equal(await page.evaluate(()=>window.copied),commands)
+    await shot(page,'track'+width)
     await page.locator('details').evaluateAll(items=>items.forEach(d=>d.open=true))
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
     assert.deepEqual(errors,[])
@@ -139,15 +148,27 @@ try {
   await fallback.locator('.scene-2').waitFor()
   await fallback.close()
   const doc=await browser.newPage({viewport:{width:320,height:568}})
+  const descriptions=new Set()
   for(const route of Object.values(routes)){
     const response=await doc.goto(url+route+'/')
     assert.equal(response.status(),200)
     await doc.locator('nav [aria-current]').waitFor({timeout:3000})
     assert.equal(await doc.evaluate(()=>document.documentElement.scrollWidth),320,route)
     await doc.addScriptTag({path:require.resolve('axe-core/axe.min.js')})
+    const canonical='https://nicolasyusim.github.io/TRUST-AI-Engineering/'+route+'/'
+    assert.equal(await doc.locator('link[rel=canonical]').getAttribute('href'),canonical)
+    assert.equal(await doc.locator('meta[property="og:url"]').getAttribute('content'),canonical)
+    const description=await doc.locator('meta[name=description]').getAttribute('content')
+    assert.ok(description && !descriptions.has(description))
+    descriptions.add(description)
+    for(const attr of ['property="og:description"','name="twitter:description"']){
+      assert.equal(await doc.locator('meta['+attr+']').getAttribute('content'),description)
+    }
     if(route==='media'){
-      assert.equal(await doc.locator('video[controls][preload=none]').count(),5)
-      assert.equal(await doc.locator('track[kind=captions]').count(),5)
+      assert.equal(await doc.locator('a[download],a[href$=".zip"]').count(),0)
+      assert.equal(await doc.locator('#workflow video').count(),1)
+      assert.equal(await doc.locator('video[controls][preload=none]').count(),6)
+      assert.equal(await doc.locator('track[kind=captions]').count(),6)
     }
     await audit(doc)
   }

@@ -77,6 +77,18 @@ jobs:
           trust demo
           python case-studies/external/micrograd/replay.py
 
+  windows-timeout:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m unittest discover -s tests -p test_release_033.py -v
+
   code-scanning:
     needs: verify
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}

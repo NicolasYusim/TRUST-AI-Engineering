@@ -10,8 +10,9 @@ Saved   a7a1f1ee6223
 File    a328ba62633c
 
 00:00:05.000 --> 00:00:07.500
-Run it again.
+Report updated.
 4/4 correct    2/2 tests
+The file matches again.
 
 00:00:07.500 --> 00:00:11.000
 Add a fifth case.
@@ -22,6 +23,6 @@ Add a fifth case.
 The model missed the new case.
 
 00:00:14.000 --> 00:00:18.000
-Try it offline.
-uvx --from trust-ai-engineering
-trust demo --fifth-case
+Catch stale AI evaluations before you merge.
+uvx --from trust-ai-engineering trust demo --fifth-case
+pypi.org/project/trust-ai-engineering

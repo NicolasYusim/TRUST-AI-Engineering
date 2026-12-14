@@ -1,0 +1,35 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+Start with a passing check.
+trust check
+TRUST check passed
+
+00:00:05.000 --> 00:00:09.000
+Change the model.
+Save new weights and bias in model.json.
+
+00:00:09.000 --> 00:00:15.000
+The report belongs to the old file.
+trust check
+Changed inputs: model.json. TRUST check failed.
+
+00:00:15.000 --> 00:00:20.000
+Review the two fingerprints.
+trust explain model.json
+Previous hash  a7a1f1ee6223
+Current hash   47f008919899
+Status         STALE
+
+00:00:20.000 --> 00:00:27.000
+Evaluate again after review.
+python evaluation.py
+$ trust check
+TRUST check passed
+
+00:00:27.000 --> 00:00:32.000
+Try it in an empty directory.
+python -m pip install trust-ai-engineering
+$ trust quickstart
+$ trust check
+pypi.org/project/trust-ai-engineering

@@ -6,8 +6,7 @@ A local classifier. No API keys.
 
 00:00:04.000 --> 00:00:09.000
 Run the experiment.
-uvx --from trust-ai-engineering
-trust demo --fifth-case
+uvx --from trust-ai-engineering trust demo --fifth-case
 
 00:00:09.000 --> 00:00:14.000
 The rule.
@@ -60,13 +59,13 @@ Why CI stops.
 The CLI checks cases you supply.
 
 00:00:56.000 --> 00:01:01.000
-CI  /  v0.3.1
-GitHub Actions  #49188655054
-verify (3.10)     success
-verify (3.13)     success
-website           success
-code-scanning     success
+Check every PR.
+GitHub Actions   /   workflow step
+- uses: NicolasYusim/TRUST-AI-Engineering@v0.3.3
+  with:
+    public: 'true'
 
 00:01:01.000 --> 00:01:05.000
-Inspect each step.
-trust demo --fifth-case --json
+Catch stale AI evaluations before you merge.
+uvx --from trust-ai-engineering trust demo --fifth-case
+pypi.org/project/trust-ai-engineering

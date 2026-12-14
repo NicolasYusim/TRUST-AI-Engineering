@@ -1,6 +1,6 @@
 # T.R.U.S.T. · Your tests passed. Was this the model you evaluated?
 
-Catch stale AI evaluations before you merge. T.R.U.S.T. checks the files behind a saved result, runs the required tests and applies your thresholds in CI.
+Catch stale AI evaluations before you merge. T.R.U.S.T. is a Python CLI that checks the files behind a saved result, runs the required tests and applies your thresholds in CI.
 
 ```sh
 uvx --from trust-ai-engineering trust demo --fifth-case
@@ -33,7 +33,7 @@ trust quickstart
 trust check
 ```
 
-For an offline profile and inventory, use [`trust quickstart --full`](docs/site/Full.md) in a fresh directory. [Watch the short replay](assets/demo.gif).
+For an offline profile and inventory, use [`trust quickstart --full`](docs/site/Full.md) in a fresh directory. [Watch the 32-second terminal session](https://nicolasyusim.github.io/TRUST-AI-Engineering/media/#workflow).
 
 Edit `model.json` and repeat the check. Run `trust explain model.json` to compare fingerprints. The original `trust demo` still reproduces the three-step weight change. Our separate [micrograd experiment](case-studies/external/micrograd/README.md) uses synthetic fixtures and has no affiliation with the upstream project.
 
@@ -44,6 +44,8 @@ Install `trust-ai-engineering` in the project's virtual environment for scripts 
 ## Use in your own repository
 
 ### Track one file and its tests
+
+Use your own file and test paths. Run this from a repository you trust with the CLI and test dependencies installed.
 
 ```sh
 trust init --minimal
@@ -60,7 +62,7 @@ Use `trust init` and `trust add src/agent.py --runner pytest --public` to start 
 ## Check a pull request
 
 ```yaml
-- uses: NicolasYusim/TRUST-AI-Engineering@v0.3.2
+- uses: NicolasYusim/TRUST-AI-Engineering@v0.3.3
   with:
     public: 'true'
     sarif: 'true'

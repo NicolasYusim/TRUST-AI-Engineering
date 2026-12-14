@@ -140,7 +140,9 @@ dialog::backdrop{background:color-mix(in srgb,var(--base) 91%,transparent)}
 dialog video{width:100%;max-height:70svh;aspect-ratio:16/9}
 body:has(dialog[open]){overflow:hidden}
 #experiments>h2,#experiments>.label,.outro{text-align:center}
-.outro p,.outro .copy{margin:16px auto;text-align:left}
+.outro p,.outro .copy{margin:16px auto}
+.outro .copy{text-align:left}
+.outro p a{display:inline}
 .study{display:flex;flex-direction:column}
 .study>div:last-child{margin-top:auto}
 .study h3{font-size:clamp(21px,1.85vw,30px)}
@@ -226,14 +228,14 @@ body:has(dialog[open]){overflow:hidden}
 @media(max-width:740px){.mast a{min-height:42px}.mast .brand img{height:30px}}
 @media(prefers-reduced-motion:reduce){.scene-4 .seal{animation:none}}
 .reader main{min-width:0}
-.formats,.marks{display:flex;gap:8px 20px;flex-wrap:wrap}
+.formats{display:flex;gap:8px 20px;flex-wrap:wrap}
 .formats a{padding:8px 0}
 .films{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
 .film{min-width:0;scroll-margin:16px}
-.film:first-child{grid-column:1/-1}
+.film:is(#trailer,#workflow){grid-column:1/-1}
 .film h2{font-size:22px}
 .film video{background:var(--surface);border:1px solid var(--line);width:100%;max-height:66vh;aspect-ratio:16/9;object-fit:contain;border-radius:16px}
 #vertical video,#feed video{aspect-ratio:4/5}
-.marks a{flex:1;min-width:180px;padding:24px;border-radius:14px;background:var(--surface)}
-.marks a:first-child{background:var(--ink)}.marks img{width:100%;margin:0}
+.film:is(#feed,#vertical,#square) video{aspect-ratio:var(--frame);margin:auto;max-width:100%}
+.film:target h2{color:var(--accent)}
 @media(max-width:740px){.films{grid-template-columns:minmax(0,1fr)}.shelf{overflow-x:clip}.docs .reader nav{gap:12px}}

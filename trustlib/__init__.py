@@ -1,3 +1,3 @@
 """Dependency-free implementation of the T.R.U.S.T. repository controls."""
 
-__version__ = "0.3.2"
+__version__ = "0.3.3"

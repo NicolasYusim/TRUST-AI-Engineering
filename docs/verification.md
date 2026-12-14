@@ -118,7 +118,7 @@ With one error in four cases the full score is 0.75. If the error falls in a two
 
 Set `review_label` to use a different class for review, such as `manual`. The label must belong to the vocabulary when one is declared. The same class drives both routing scores and the comparison. A saved measurement with unit `ratio` uses 0 to 1, and `percent` uses 0 to 100, including endpoints. When the saved JSON or JSON Lines suite exposes case IDs, the verifier checks that each 1.2 cohort is a proper subset.
 
-For each gate, inspect `scope`, `cohort_id` where applicable, `case_count` and `provenance`. The count is the denominator used for recomputation. For unsafe routing it counts only cases requiring review. A null count means the verifier did not compute a score.
+For each gate, inspect `scope`, `cohort_id` where applicable, `case_count` and `provenance`. `case_count` counts cases in the scoring population. For unsafe routing it counts only cases requiring review. For classification, inspect `classes[].denominator` for the divisor of each class score. A precision gate on 100 rows with 8 positive predictions uses 8 as its denominator, even when `case_count` is 100. A null count means the verifier did not compute a score.
 
 | Provenance | Meaning |
 | --- | --- |
@@ -174,6 +174,7 @@ Use an explicit `precision`, `recall`, `f1` or `f1_score` scorer. A recognized m
 
 - Binary scoring uses a declared `positive_label`. Precision is TP / (TP + FP), recall is TP / (TP + FN) and F1 is 2TP / (2TP + FP + FN).
 - For single-label classification, micro averaging reduces to the fraction correct. Macro takes the mean over labels observed in the expected or predicted column. Weighted averaging uses the number of true examples for each label.
+- Set `"min_support": 10` to require at least ten expected positives for a binary gate or ten expected examples per class for multiclass scoring. Choose a minimum suited to your data. With `zero_division: 1`, a class with no expected or predicted positives can otherwise score 1.
 - Set `zero_division` to 0, 1 or `"error"`. The verifier uses the full recomputed score for the threshold decision, even when the producer rounds the reported aggregate.
 
 Check every dataset ID and label with `--require-dataset` and use `--require-independent-scoring` for selected runs. Results computed solely from producer-provided labels cannot satisfy this independent check.

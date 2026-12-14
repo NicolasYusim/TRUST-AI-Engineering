@@ -2,7 +2,8 @@ import {createRequire} from 'node:module'
 import {readFileSync,writeFileSync,unlinkSync} from 'node:fs'
 import {spawnSync} from 'node:child_process'
 import {resolve} from 'node:path'
-import {edits} from './edit.mjs'
+import {workflow} from './workflow.mjs'
+import {edits,route} from './edit.mjs'
 const {chromium}=createRequire(resolve('web/package.json'))('playwright')
 const out=resolve(process.argv[2])
 const browser=await chromium.launch()
@@ -35,6 +36,10 @@ function music(base,shots,seconds){
   writeFileSync(base+'.pcm',buf)
 }
 for(const id of process.argv.slice(3)){
+  if(id==='workflow'){
+    await workflow({out,browser,sans,mono,music,stamp,accents})
+    continue
+  }
   const [w,h,fps,shots]=edits[id],base=out+'/'+id,wide=w>h*1.3
   const seconds=shots.reduce((sum,row)=>sum+row[0],0), still=fps===1
   const surface=['gallery','states','hero'].includes(id),sound=!still&&!surface&&id!=='teaser'
@@ -64,16 +69,17 @@ for(const id of process.argv.slice(3)){
         h1{font:700 ${heading}px/1.04 m;letter-spacing:-.058em;margin:.24em 0 .38em}
         pre{font:400 ${small}px/1.44 c;margin:0;color:#e4eeff;${screen?'border-left:3px solid '+accents[state]+';padding-left:.65em;':''}}
         footer{position:absolute;bottom:5%;left:5.5%;color:#bccde5}
-        </style><b>T.R.U.S.T.</b><main><span></span><h1></h1><pre></pre></main><footer></footer>`)
+        footer.link{letter-spacing:0;font-size:3.6vmin;color:#9adaff}
+        </style><b>T.R.U.S.T.</b><main><span></span><h1></h1><pre></pre></main><footer class="${shot==='mark'?'link':''}"></footer>`)
       await page.evaluate(([title,text,tag,label])=>{
         for(const [key,s] of Object.entries({h1:title,pre:text,span:tag,footer:label}))document.querySelector(key).textContent=s
-      },[title,text,screen?'TERMINAL   /   '+names[state]:names[state],still?'AI ENGINEERING    /    0.3.2':'THE FIFTH CASE    /    '+String(j+1).padStart(2,'0')+' — '+String(shots.length).padStart(2,'0')])
+      },[title,text,screen?'TERMINAL   /   '+names[state]:names[state],shot==='mark'?route:still?'AI ENGINEERING    /    0.3.3':'THE FIFTH CASE    /    '+String(j+1).padStart(2,'0')+' — '+String(shots.length).padStart(2,'0')])
       await page.evaluate(()=>document.fonts.ready)
       const [right,y]=await page.locator('main').evaluate(el=>[el.getBoundingClientRect().right/innerWidth,el.getBoundingClientRect().top/innerHeight])
       if(right>(wide?.61:.982)||y<.071)throw Error([id,j,right,y].join(' '))
       await page.screenshot({path:base+j+'.png',omitBackground:true})
       titles.push('file '+id+j+'.png','option framerate '+fps,'duration '+length)
-      captions.push(stamp(start)+' --> '+stamp(elapsed)+'\n'+title.replaceAll('\n',' ')+'\n'+copy+'\n')
+      captions.push(stamp(start)+' --> '+stamp(elapsed)+'\n'+title.replaceAll('\n',' ')+'\n'+copy+(shot==='mark'?'\n'+route:'')+'\n')
     }
     for(let frame=0;frame<length*fps;frame++){
       const u=still?.58:frame/(length*fps), s=smooth(u),loop=id==='hero',a=2*Math.PI*u
@@ -103,7 +109,7 @@ for(const id of process.argv.slice(3)){
     args.push('-f','concat','-safe','0','-i',base+'.txt')
   }
   if(sound){
-    writeFileSync(base+'.vtt',captions.join('\n').replaceAll('  trust demo','trust demo'))
+    writeFileSync(base+'.vtt',captions.join('\n').replaceAll('engineering\n  trust demo','engineering trust demo').replaceAll('workflow step\n\n','workflow step\n'))
     music(base,shots,seconds)
     args.push('-f','s16le','-ar','48000','-ac','1','-i',base+'.pcm')
   }

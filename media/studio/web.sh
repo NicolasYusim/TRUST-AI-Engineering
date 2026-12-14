@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Transcode the five masters and extract a distinct poster from each edit.
+# Transcode the six masters and extract a distinct poster from each edit.
 set -euo pipefail
 dest=web/public/films
 mkdir -p "$dest"
-for name in trailer vertical feed square guide; do
+for name in trailer vertical feed square guide workflow; do
   case "$name" in
     trailer) shot=2.8 ;;
     guide) shot=7 ;;
+    workflow) shot=12 ;;
     feed) shot=14.5 ;;
     square) shot=4.5 ;;
     vertical) shot=3 ;;

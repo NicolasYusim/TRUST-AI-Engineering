@@ -24,4 +24,4 @@ Start with the changed path. Verify the old and current digests, then check whic
 trust check --public --timeout 120 --json-out decision.json --sarif-out decision.sarif
 ```
 
-Use the exit status for the CI decision. For fields and failure modes, see [diagnostics](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.2/docs/diagnostics.md).
+Use the exit status for the CI decision. For fields and failure modes, see [diagnostics](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.3/docs/diagnostics.md).

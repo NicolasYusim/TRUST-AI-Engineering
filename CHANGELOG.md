@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.3.3] - 2026-12-14
+
+- Stop the test process group on POSIX timeouts and request tree cleanup on Windows. Exercise both a running parent and a helper holding the output pipes after its parent exits.
+- Copy the three tracking commands on separate lines. Describe all four demo states on PyPI and link to the next step in a real project.
+- Distinguish scoring population, class support and metric denominator. Include `min_support` in the classification example.
+- Add a terminal walkthrough, refresh the five films and give each documentation page a dedicated link preview. Publish the films individually with checksums.
+- Existing commands, manifests, stored results and SQLite databases require no migration.
+
 ## [0.3.2] - 2026-12-14
 
 - Reject incompatible case scorers for measured quantities before production and when verifying records. Report per-class confusion counts and undefined denominators. Set an optional `min_support` to block underrepresented classes.

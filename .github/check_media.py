@@ -4,11 +4,10 @@ import json
 from pathlib import Path
 import re
 import sys
-from zipfile import ZipFile
 
 films = Path("web/public/films")
 catalog = json.loads((films / "catalog.json").read_text())
-assert set(catalog) == {"trailer", "guide", "vertical", "feed", "square"}
+assert set(catalog) == {"trailer", "guide", "vertical", "feed", "square", "workflow"}
 
 
 def digest(path):
@@ -26,12 +25,14 @@ for name, movie in catalog.items():
     assert b"avc1" in video and b"mp4a" in video and len(video) < 6 * 1024**2
     assert (films / (name + ".jpg")).stat().st_size > 10000
     captions = (films / (name + ".vtt")).read_text()
+    for cue in captions.strip().split("\n\n")[1:]:
+        assert " --> " in cue.splitlines()[0] and len(cue.splitlines()) >= 2
     end = 0
     for start, stop in re.findall(r"^([\d:.]+) --> ([\d:.]+)$", captions, re.M):
         assert seconds(start) == end < seconds(stop)
         end = seconds(stop)
     assert end == movie["seconds"]
-    assert movie["url"].endswith("/v0.3.2/" + movie["filename"])
+    assert movie["url"].endswith("/v0.3.3/" + movie["filename"])
 assert len({digest(p) for p in films.glob("*.jpg")}) == len(catalog)
 assert all("<text" not in p.read_text() for p in Path("web/public").glob("wordmark*.svg"))
 if len(sys.argv) == 2:
@@ -39,12 +40,7 @@ if len(sys.argv) == 2:
     for movie in catalog.values():
         file = folder / movie["filename"]
         assert movie["size"] == file.stat().st_size and digest(file) == movie["sha256"]
-    with ZipFile(next(folder.glob("trust-media-kit-*.zip"))) as kit:
-        assert not kit.testzip()
-        data = json.loads(kit.read("manifest.json"))
-        assert data["films"] == catalog
-        for name, item in data["artwork"].items():
-            assert item["sha256"] == hashlib.sha256(kit.read(name)).hexdigest()
-        for entry in kit.infolist():
-            assert Path(entry.filename).name == entry.filename and not entry.extra
-print("Verified five preview tracks, captions and artwork")
+    expected = sorted((row["filename"], row["sha256"]) for row in catalog.values())
+    assert set(p.name for p in folder.iterdir()) == {"SHA256SUMS", *(name for name, _ in expected)}
+    assert (folder / "SHA256SUMS").read_text().splitlines() == [f"{sha}  {name}" for name, sha in expected]
+print("Verified", len(catalog), "preview tracks, captions and artwork")

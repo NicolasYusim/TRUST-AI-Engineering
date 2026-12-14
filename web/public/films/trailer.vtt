@@ -40,6 +40,6 @@ Accuracy 80%  <  100%
 One required test failed.
 
 00:00:21.500 --> 00:00:25.000
-Try it offline.
-uvx --from trust-ai-engineering
-trust demo --fifth-case
+Catch stale AI evaluations before you merge.
+uvx --from trust-ai-engineering trust demo --fifth-case
+pypi.org/project/trust-ai-engineering

@@ -14,7 +14,8 @@ const again=[3,2,'Re-evaluated.',ratio(fresh)+'\nThe report matches the file.','
 const pause=[2,2,'What did we miss?','Four examples. Two boundaries.','between']
 const reveal=[4,3,'One more input.',pair+'\nExpected positive. Got negative.','plot']
 const verdict=[2.5,3,'4/5','Accuracy 80%  <  100%\nOne required test failed.','plot']
-const end=[3.5,4,'Try it offline.',start,'mark']
+const route='pypi.org/project/trust-ai-engineering'
+const end=[3.5,4,'Catch stale AI evaluations\nbefore you merge.',start,'mark']
 const trailer=[
   [2,1,'All tests passed.',hashes,'macro'],
   [2,1,'Wrong model.','The report belongs to the old file.','split'],
@@ -24,22 +25,22 @@ const trailer=[
 const vertical=[
   [2,1,'2/2 tests passed.','But the model changed.','macro'],
   [3,1,'Stale report.',hashes,'split'],
-  [2.5,2,'Run it again.',ratio(fresh),'lock'],
+  [2.5,2,'Report updated.',ratio(fresh)+'\nThe file matches again.','lock'],
   [3.5,3,'Add a fifth case.',pair,'plot'],
   [3,3,'4/5 correct.','The model missed the new case.','plot'],
-  [4,4,'Try it offline.',start,'mark']
+  [4,...end.slice(1)]
 ]
 const feed=[
   [3,0,'Would you merge?',ratio(original),'drift'],
-  [3.5,1,'Check the hashes.',hashes,'split'],again,
-  [2,2,'Still 100%.','What if the dataset missed a case?','between'],reveal,
+  [3,1,'Check the hashes.',hashes,'split'],again,
+  [2.5,2,'Still 100%.','Which case did we miss?','between'],reveal,
   [2,3,'4/5 correct.','One required test failed.','plot'],end
 ]
 const square=[
   [2,1,'4/4 correct.','New weights. Old report.','split'],
   [2,2,'Re-evaluate.','Still 4/4. Add one case.','lock'],
   [2,3,'4/5 correct.',pair,'plot'],
-  [2,4,'Replay it.','trust demo --fifth-case','mark']
+  [2,4,'Replay it.',start,'mark']
 ]
 const guide=[
   [4,0,'The fifth case','A local classifier. No API keys.','drift'],
@@ -53,9 +54,10 @@ const guide=[
   [6,3,'Supply a fifth input.',pair+'\nOld model    x − y\nNew model    3x − 2y − 1','plot'],
   [6,3,'Check the result.',excerpt(8,2)+'\nExpected positive. Got negative.','screen'],
   [5,3,'Why CI stops.','80% accuracy < 100% required.\nThe CLI checks cases you supply.','plot'],
-  [5,4,'CI  /  v0.3.1','GitHub Actions  #49188655054\nverify (3.10)     success\nverify (3.13)     success\nwebsite           success\ncode-scanning     success','screen'],
-  [4,4,'Inspect each step.','trust demo --fifth-case --json','mark']
+  [5,4,'Check every PR.','GitHub Actions   /   workflow step\n\n- uses: NicolasYusim/TRUST-AI-Engineering@v0.3.3\n  with:\n    public: \x27true\x27','screen'],
+  [4,...end.slice(1)]
 ]
+export {route}
 export const edits={
   trailer:[1920,1080,60,trailer],guide:[1920,1080,30,guide],
   vertical:[1080,1920,30,vertical],feed:[1080,1350,30,feed],square:[1080,1080,30,square],

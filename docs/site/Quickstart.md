@@ -18,7 +18,7 @@ trust quickstart
 trust check
 ```
 
-Open `model.json`. Double both weights. Run `trust check` again. Inspect the change with `trust explain model.json`. The report still refers to the original model.
+[Watch this workflow](https://nicolasyusim.github.io/TRUST-AI-Engineering/media/#workflow). Open `model.json` and change the weights to `[3, -2]` and the bias to `-1`. Run `trust check` again. Inspect the change with `trust explain model.json`. The report still refers to the original model.
 
 ## Record a new evaluation
 
@@ -42,6 +42,6 @@ trust track model.json --tests tests/test_model.py
 trust check
 ```
 
-Review and commit the tracking record. Use `trust track model.json --refresh` after you accept a change. File tracking alone makes no accuracy claim. For evidence and thresholds, start with a reviewed manifest. See the [CLI reference](CLI.md).
+Use the paths to your own file and tests. Review and commit the tracking record. Use `trust track model.json --refresh` after you accept a change. File tracking alone makes no accuracy claim. For evidence and thresholds, start with a reviewed manifest. See the [CLI reference](CLI.md).
 
 For a reviewed dataset, an inventory and an offline run profile in a new directory, follow [the full quickstart](Full.md).

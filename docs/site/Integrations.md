@@ -22,12 +22,13 @@ Use a gate like this inside a protocol with a reviewed dataset. Choose a positiv
     "scorer": "f1",
     "average": "binary",
     "positive_label": "approved",
-    "zero_division": "error"
+    "zero_division": "error",
+    "min_support": 10
   }
 }
 ```
 
-For multiple classes, choose `micro`, `macro` or `weighted` and omit `positive_label`. Set `zero_division` to 0, 1 or `"error"`. The verifier recomputes the score and checks the producer's number. [Review the arithmetic](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.2/docs/verification.md#classification-metrics).
+This example requires ten expected `approved` cases in scope. Set a minimum appropriate to the dataset. For multiple classes, choose `micro`, `macro` or `weighted` and omit `positive_label`. Set `zero_division` to 0, 1 or `"error"`. The verifier recomputes the score and checks the producer's number. [Review the arithmetic](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.3/docs/verification.md#classification-metrics).
 
 ## Check export structure
 

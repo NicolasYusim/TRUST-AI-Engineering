@@ -214,7 +214,7 @@ class FrameworkTests(unittest.TestCase):
             stdout="Ran 1 test\nOK\n",
             stderr="",
         )
-        with mock.patch.object(framework.subprocess, "run", return_value=completed):
+        with mock.patch("trustlib.execution._invoke", return_value=completed):
             _, commands, errors = framework.run_verify(
                 ["components/support-answer-generator/trust.yaml"]
             )

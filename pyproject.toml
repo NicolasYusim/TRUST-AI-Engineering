@@ -6,7 +6,7 @@ backend-path = ["."]
 [project]
 name = "trust-ai-engineering"
 dynamic = ["version"]
-description = "Check that AI evaluations match the code, models and tests in your repository."
+description = "Catch stale AI evaluations before you merge. Check model files, tests and thresholds in CI with a Python CLI."
 readme = "docs/pypi.md"
 keywords = ["ai", "evaluation", "ci", "testing", "llmops"]
 requires-python = ">=3.10"
