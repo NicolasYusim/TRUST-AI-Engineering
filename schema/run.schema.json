@@ -40,7 +40,10 @@
               "precision": {"type": "integer", "minimum": 0, "maximum": 15},
               "scope": {"enum": ["dataset", "cohort"]},
               "cohort_id": {"type": "string", "minLength": 1},
-              "scorer": {"enum": ["accuracy", "exact_match", "unsafe_route_rate", "review_rate", "producer"]}
+              "average": {"enum": ["binary", "micro", "macro", "weighted"]},
+              "positive_label": {"type": "string", "minLength": 1},
+              "zero_division": {"enum": [0, 1, "error"]},
+              "scorer": {"enum": ["accuracy", "exact_match", "unsafe_route_rate", "review_rate", "precision", "recall", "f1", "f1_score", "producer"]}
             }
           }
         }

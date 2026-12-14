@@ -165,3 +165,15 @@ The JSON report keeps a decision, baseline fingerprint and required outcomes for
 Operational counts in attempts, effects and tokens must be nonnegative integers. Milliseconds, days and monetary amounts must be nonnegative. Ratios range from 0 to 1 and percentages from 0 to 100. A measured setting records an observation independently of its configured limit. An extra test failure invalidates a passing run even when every required test passed.
 
 When a reviewed dataset or cohort has no expected `review` cases, a `review_rate` gate with an implicit label produces a warning. Set `review_label` explicitly to confirm the class, including when zero examples are intentional. Strict lint, strict doctor and independent scoring require that clarification.
+
+## Classification metrics
+
+Use an explicit `precision`, `recall`, `f1` or `f1_score` scorer. A recognized metric name must match its scorer. F1 and F1 score are aliases. For older protocols with no classification scorer declaration, an aggregate retains its producer provenance. The existing `precision` **field** for rounding the serialized value is independent of the precision **scorer**.
+
+[Example protocol gate](site/Integrations.md)
+
+- Binary scoring uses a declared `positive_label`. Precision is TP / (TP + FP), recall is TP / (TP + FN) and F1 is 2TP / (2TP + FP + FN).
+- For single-label classification, micro averaging reduces to the fraction correct. Macro takes the mean over labels observed in the expected or predicted column. Weighted averaging uses the number of true examples for each label.
+- Set `zero_division` to 0, 1 or `"error"`. The verifier uses the full recomputed score for the threshold decision, even when the producer rounds the reported aggregate.
+
+Check every dataset ID and label with `--require-dataset` and use `--require-independent-scoring` for selected runs. Results computed solely from producer-provided labels cannot satisfy this independent check.

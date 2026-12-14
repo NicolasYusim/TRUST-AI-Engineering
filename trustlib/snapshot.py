@@ -54,5 +54,7 @@ def snapshot(root, selected=()):
 
 
 def assert_unchanged(root, before, selected=()):
+    from .schema import reset_hashes
+    reset_hashes()
     if before != snapshot(root, selected):
         raise ValueError("project inputs or component inventory changed during evaluation")

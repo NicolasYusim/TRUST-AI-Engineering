@@ -1,0 +1,59 @@
+[
+  {
+    "step": 1,
+    "title": "Evaluate the original model",
+    "model": {
+      "weights": [
+        1,
+        -1
+      ],
+      "bias": 0
+    },
+    "sha256": "a7a1f1ee62232a0869070d535314090594757e48c8c06eb055b36c30af51930e",
+    "bound_sha256": "a7a1f1ee62232a0869070d535314090594757e48c8c06eb055b36c30af51930e",
+    "correct": 4,
+    "total": 4,
+    "passed": 2,
+    "required": 2,
+    "decision": "passed",
+    "fifth_score": null
+  },
+  {
+    "step": 2,
+    "title": "Double the weights",
+    "model": {
+      "weights": [
+        2,
+        -2
+      ],
+      "bias": 0
+    },
+    "sha256": "ef6d3aaa1c0343a2d215f35ff2d047ad8ffd3be149b99a126b87ad2a4deb9f22",
+    "bound_sha256": "a7a1f1ee62232a0869070d535314090594757e48c8c06eb055b36c30af51930e",
+    "correct": 4,
+    "total": 4,
+    "passed": 2,
+    "required": 2,
+    "decision": "stale",
+    "fifth_score": null
+  },
+  {
+    "step": 3,
+    "title": "Re-evaluate the model",
+    "model": {
+      "weights": [
+        2,
+        -2
+      ],
+      "bias": 0
+    },
+    "sha256": "ef6d3aaa1c0343a2d215f35ff2d047ad8ffd3be149b99a126b87ad2a4deb9f22",
+    "bound_sha256": "ef6d3aaa1c0343a2d215f35ff2d047ad8ffd3be149b99a126b87ad2a4deb9f22",
+    "correct": 4,
+    "total": 4,
+    "passed": 2,
+    "required": 2,
+    "decision": "passed",
+    "fifth_score": null
+  }
+]

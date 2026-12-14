@@ -5,6 +5,38 @@ from .framework import _saved_suite, manifest_paths
 from .privacy import emit, sensitive
 from .schema import load_json_yaml, repository_file, sha256_file
 from .tracking import TRACK, load_tracks
+from .runs import RUN_SOURCE, RUN_ID, read_run
+
+
+def _profiles(root, path, manifest, name):
+    profiles = manifest["evaluation"].get("generation", {}).get("profiles", {})
+    if not profiles:
+        return
+    archived = {}
+    token = RUN_SOURCE.set("published")
+    try:
+        for file in sorted((root / "case-studies/runs").glob("*.json")):
+            if not RUN_ID.fullmatch(file.stem):
+                continue
+            record = read_run(root, file.stem)
+            spec = record["spec"]
+            if spec["manifest"] == path.relative_to(root).as_posix():
+                archived.setdefault(spec["profile_name"], []).append((file, spec["subject_inputs"]))
+    finally:
+        RUN_SOURCE.reset(token)
+    for profile, config in profiles.items():
+        protocol_file, error = repository_file(root, config["protocol"])
+        data = {} if error else load_json_yaml(protocol_file, root)
+        inputs = [config["protocol"], config["producer"], data.get("suite_path"),
+                  data.get("dataset", {}).get("path"), *data.get("inputs", [])]
+        entries = [(f.relative_to(root).as_posix(), values[name])
+                   for f, values in archived.get(profile, []) if name in values]
+        if not entries and name not in inputs:
+            continue
+        for evidence, previous in entries or [("No published run", None)]:
+            yield (manifest["component"] + ":" + profile, evidence, "evaluation.generation.profiles." + profile,
+                   previous, "Review the change, then evaluate the selected profile and update --require-run.")
+
 
 
 def explain(root, name):
@@ -27,6 +59,7 @@ def explain(root, name):
                   if k in ("code", "dependencies", "tests")}
         fields["evaluation.suite.path"] = [suite["path"]]
         fields["evaluation.slices"] = [s["cohort"]["path"] for s in manifest["evaluation"]["slices"] if "cohort" in s]
+        uses.extend(_profiles(root, path, manifest, name))
         match = [key for key, values in fields.items() if name in values]
         if not match:
             continue

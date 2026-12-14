@@ -2,6 +2,12 @@ name: T.R.U.S.T. evidence check
 description: Check component manifests, required tests and evaluation fingerprints using the bundled CLI.
 author: T.R.U.S.T. contributors
 inputs:
+  timeout:
+    description: Seconds per test command, from 1 through 86400
+    default: '60'
+  run-source:
+    description: Resolve selected records from auto, published or local
+    default: auto
   sarif:
     description: Generate a SARIF file alongside the JSON decision.
     required: false
@@ -47,6 +53,8 @@ runs:
     - id: check
       shell: bash
       env:
+        TRUST_TIMEOUT: ${{ inputs.timeout }}
+        TRUST_SOURCE: ${{ inputs.run-source }}
         TRUST_SARIF: ${{ inputs.sarif }}
         TRUST_REQUIRE_INVENTORY: ${{ inputs.require-inventory }}
         TRUST_REQUIRE_MEASUREMENTS: ${{ inputs.require-measurements }}
@@ -62,6 +70,14 @@ runs:
         output="$(mktemp -d "$RUNNER_TEMP/trust.XXXXXXXX")"
         args=(check --invocation-id "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --json-out "$output/trust-report.json")
         echo "json-path=$output/trust-report.json" >> "$GITHUB_OUTPUT"
+        if [[ ! "$TRUST_TIMEOUT" =~ ^[1-9][0-9]{0,4}$ ]] || (( TRUST_TIMEOUT > 86400 )); then
+          echo "timeout must be 1 to 86400" >&2
+          exit 2
+        fi
+        case "$TRUST_SOURCE" in
+          auto|published|local) args+=(--run-source "$TRUST_SOURCE" --timeout "$TRUST_TIMEOUT") ;;
+          *) echo "invalid run-source" >&2; exit 2 ;;
+        esac
         case "$TRUST_SARIF" in
           true)
             args+=(--sarif-out "$output/trust.sarif")

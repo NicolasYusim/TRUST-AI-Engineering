@@ -14,6 +14,7 @@ from .cli import _init_project
 from .policy import installed_specs_root
 from .framework import ROOT, _run_adapter, verify_components
 from .runs import write_json
+from .schema import sha256_file
 
 
 def _prepare(root):
@@ -55,24 +56,58 @@ print(json.dumps([round(accuracy * len(CASES)), len(CASES)]))
     return json.loads(output)
 
 
-def _replay(root):
+def quickstart(root):
+    if not root.is_dir() or any(root.iterdir()):
+        raise ValueError("Choose an existing empty directory for trust quickstart.")
+    path, _ = _prepare(root)
+    env = {k: v for k, v in os.environ.items() if k not in ("TRUST_EVAL_RESULT", "PYTHONPATH")}
+    _measure(root, True, env)
+    _, problems = verify_components([path], root)
+    if problems[path]:
+        raise ValueError("The example did not pass verification")
+    print("Created one verified classifier. Run trust check, then edit model.json and check again.")
+    print("Review .trust/components/classifier/trust.yaml before adapting the example.")
+    return 0
+
+
+def _replay(root, *, fifth=False, machine=False):
     path, suite = _prepare(root)
     env = dict(os.environ)
     env.pop("TRUST_EVAL_RESULT", None)
     env.pop("PYTHONPATH", None)
     stages = ("Evaluate the original model", "Double the weights", "Re-evaluate the model")
+    if fifth:
+        stages = (stages[0], "Change the decision boundary", stages[2], "Add the fifth case and evaluate")
+    frames = []
+    model = root / "model.json"
     for step, title in enumerate(stages, start=1):
         changed = step == 2
         if changed:
-            model = root / "model.json"
             config = json.loads(model.read_text())
             config["weights"] = [2 * w for w in config["weights"]]
+            if fifth:
+                config.update(weights=[3, -2], bias=-1)
             write_json(model, config)
+        if step == 4:
+            cases = root / "cases.json"
+            write_json(cases, [*json.loads(cases.read_text()),
+                               dict(id="pair-5", features=[-2, -3], expected="positive")])
+            for target in (path, root / "evaluation.py"):
+                target.write_text(target.read_text().replace("Four synthetic", "Five synthetic")
+                                  .replace("four ", "five "))
+        config = json.loads(model.read_text())
+        digest = sha256_file(model)
+        if not changed:
+            bound = digest
         correct, total = _measure(root, not changed, env)
         records = {}
         _, problems = verify_components([path], root, records=records)
         issues = problems[path]
-        if changed:
+        if step == 4:
+            if not any("evidence 0.8 does not satisfy" in problem for problem in issues):
+                raise ValueError("expected the accuracy threshold to block the fifth case")
+            outcomes, errors = _run_adapter(tuple(suite["command"]), root, env=env)
+        elif changed:
             # The gate stops before running tests on stale evidence. Run them separately.
             if not issues or any(getattr(error, "rule", "") != "TRUST.StaleSubject"
                                  or "Changed inputs: model.json" not in error for error in issues):
@@ -86,19 +121,35 @@ def _replay(root):
             outcomes = records[path.relative_to(root).as_posix()]["required_tests"]
         passed = sum(outcomes.get(test) == "passed" for test in suite["test_ids"])
         required = len(suite["test_ids"])
-        if correct != total or passed != required:
+        score = sum(x * w for x, w in zip([-2, -3], config["weights"])) + config["bias"]
+        frames.append(dict(step=step, title=title, model=config, sha256=digest, bound_sha256=bound,
+                           correct=correct, total=total, passed=passed, required=required,
+                           decision="stale" if changed else "failed" if issues else "passed",
+                           fifth_score=score if fifth else None))
+        if step == 4 and (correct, total, passed, required) != (4, 5, 1, 2):
+            raise ValueError("unexpected fifth case outcome")
+        if step != 4 and (correct != total or passed != required):
             raise ValueError("unexpected predictions or test outcomes")
+        if machine:
+            continue
         print(f"{step}. {title}")
         print(f"   Accuracy {correct}/{total}   Unit tests {passed}/{required}   Evidence {'FAIL' if issues else 'PASS'}")
         if changed:
             print("   Changed inputs: model.json")
 
+        if step == 4:
+            print("   [-2, -3] expected positive, predicted negative. Accuracy 80% < 100%.")
+            print("   We supplied this case. A fresh report cannot establish untested behavior.")
+    if machine:
+        print(json.dumps(frames, indent=2))
 
-def demonstrate():
-    print("T.R.U.S.T. — Model evaluation demo")
+
+def demonstrate(*, fifth=False, machine=False):
+    if not machine:
+        print("T.R.U.S.T. — Model evaluation demo")
     try:
         with tempfile.TemporaryDirectory(prefix="trust-demo-") as directory:
-            _replay(Path(directory).resolve())
+            _replay(Path(directory).resolve(), fifth=fifth, machine=machine)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         message = str(exc) if isinstance(exc, ValueError) else "check the installation and Python interpreter"
         print(f"Demo failed: {message}", file=sys.stderr)

@@ -1,5 +1,6 @@
 """Shared validation and offline scoring for evaluation profiles."""
 
+from collections import Counter
 import math
 import operator
 import re
@@ -16,6 +17,68 @@ SCORERS = {"accuracy", "exact_match", "unsafe_route_rate", "review_rate"}
 DEFAULTS = {"metrics." + name: name for name in SCORERS}
 
 
+# Preserve producer semantics for historic gates with no explicit scorer.
+CLASSIFICATION = {"precision", "recall", "f1", "f1_score"}
+SCORERS.update(CLASSIFICATION)
+OPTIONS = {"average", "positive_label", "zero_division"}
+
+
+def validate_scorer(key, gate, labels=None):
+    scorer = gate.get("scorer", "producer")
+    expected = key.removeprefix("metrics.").lower()
+    if expected in CLASSIFICATION | set(DEFAULTS.values()) and scorer != "producer":
+        if not (scorer == expected or {expected, scorer} <= {"accuracy", "exact_match"}
+                or {expected, scorer} <= {"f1", "f1_score"}):
+            raise ValueError(f"{key}: incompatible scorer. Use {expected} or rename the metric.")
+    if scorer not in CLASSIFICATION:
+        if gate.keys() & OPTIONS:
+            raise ValueError(f"{key}: classification settings require a classification scorer")
+        return
+    average, zero = gate.get("average"), gate.get("zero_division")
+    if average not in ("binary", "micro", "macro", "weighted") or not (
+            zero == "error" or type(zero) is int and zero in (0, 1)):
+        raise ValueError(f"{key}: declare average and zero_division (0, 1 or error)")
+    if average == "binary":
+        label = gate.get("positive_label")
+        if (not isinstance(label, str) or not label.strip() or label.strip() != label
+                or labels is not None and (label not in labels or len(set(labels)) > 2)):
+            raise ValueError(f"{key}: binary scoring requires a valid positive_label and binary vocabulary")
+    elif "positive_label" in gate:
+        raise ValueError(f"{key}: positive_label is only valid for binary scoring")
+
+
+def classification(name, rows, options):
+    validate_scorer(name, dict(options, scorer=name))
+    true = Counter(r["expected"] for r in rows)
+    pred = Counter(r["predicted"] for r in rows)
+    hits = Counter(r["expected"] for r in rows if r["expected"] == r["predicted"])
+    labels = sorted(true.keys() | pred.keys())
+
+    def value(label):
+        numerator, denominator = hits[label], pred[label]
+        if name == "recall":
+            denominator = true[label]
+        elif name in ("f1", "f1_score"):
+            numerator *= 2
+            denominator += true[label]
+        if denominator:
+            return numerator / denominator
+        if options["zero_division"] == "error":
+            raise ValueError(f"{name}: zero denominator")
+        return options["zero_division"]
+
+    average = options["average"]
+    if average == "binary":
+        if len(set(labels) | {options["positive_label"]}) > 2:
+            raise ValueError("binary scorer encountered more than two labels")
+        return value(options["positive_label"])
+    if average == "micro":
+        return sum(hits.values()) / len(rows)
+    if average == "weighted":
+        return math.fsum(value(k) * true[k] for k in labels if true[k]) / len(rows)
+    return math.fsum(value(k) for k in labels) / len(labels)
+
+
 def gates_for(evaluation, protocol):
     defaults = {}
     if "gates" not in protocol:
@@ -30,7 +93,7 @@ def gates_for(evaluation, protocol):
         raise ValueError("protocol requires blocking metrics")
     for key, gate in gates.items():
         if (not key.strip() or key != key.strip() or not isinstance(gate, dict)
-                or gate.keys() - {"comparator", "threshold", "scorer", "scope", "cohort_id", "precision"}
+                or gate.keys() - OPTIONS - {"comparator", "threshold", "scorer", "scope", "cohort_id", "precision"}
                 or ("precision" in gate and (type(gate["precision"]) not in (int, float) or gate["precision"] % 1 != 0 or not 0 <= gate["precision"] <= 15))
                 or (protocol.get("schema_version") == "1.1" and "scope" not in gate)
                 or ("scope" in gate and gate["scope"] not in ("dataset", "cohort"))
@@ -40,6 +103,7 @@ def gates_for(evaluation, protocol):
                 or ("scorer" in gate and (not isinstance(gate["scorer"], str)
                                           or gate["scorer"] not in SCORERS | {"producer"}))):
             raise ValueError(f"invalid predeclared gate: {key}")
+        validate_scorer(key, gate, protocol.get("labels"))
     return gates
 
 
@@ -153,13 +217,15 @@ def scorer_for(key, gate, evidence):
     return DEFAULTS.get(key, "producer") if "cases" in evidence else "producer"
 
 
-def score(name, evidence, review_label="review"):
+def score(name, evidence, review_label="review", **options):
     rows = evidence.get("cases")
     if not isinstance(rows, list) or not rows or not all(
         isinstance(row, dict) and all(isinstance(row.get(k), str) for k in ("id", "expected", "predicted"))
         and all(row[k].strip() for k in ("id", "expected", "predicted")) for row in rows
     ) or len({r["id"] for r in rows}) != len(rows):
         raise ValueError(f"{name} requires nonempty cases with unique IDs and string labels")
+    if name in CLASSIFICATION:
+        return classification(name, rows, options)
     if name in ("accuracy", "exact_match"):
         return sum(r["expected"] == r["predicted"] for r in rows) / len(rows)
     if name == "review_rate":
@@ -195,6 +261,7 @@ def assessment(root, spec, evidence):
                     raise ValueError(f"{key}: observation {problem}")
     results = {}
     for key, gate in spec["gates"].items():
+        validate_scorer(key, gate, protocol.get("labels"))
         reported = evidence["values"].get(key)
         if type(reported) not in (int, float) or not math.isfinite(reported):
             raise ValueError(f"missing or invalid observation: {key}")
@@ -208,7 +275,8 @@ def assessment(root, spec, evidence):
         if not failures:
             if key in groups:
                 sample = {"cases": [row for row in evidence["cases"] if row["id"] in groups[key]]}
-            actual = reported if scorer == "producer" else score(scorer, sample, review)
+            actual = reported if scorer == "producer" else score(
+                scorer, sample, review, **{k: gate[k] for k in OPTIONS if k in gate})
         results[key] = dict(scorer=scorer, reported=reported, actual=actual,
                             comparator=gate["comparator"], threshold=gate["threshold"])
         result = results[key]
@@ -247,4 +315,5 @@ def gate_results(spec, evidence, *, root=None):
     gates, _, problems = assessment(root, spec, evidence)
     if problems:
         raise ValueError(", ".join(problems))
+        validate_scorer(key, gate, protocol.get("labels"))
     return gates

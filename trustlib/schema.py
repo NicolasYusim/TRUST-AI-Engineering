@@ -5,6 +5,8 @@ import hashlib
 import json
 import math
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -230,7 +232,35 @@ def repository_file(root: Path, relative: str) -> tuple[Path | None, str | None]
     return candidate, None
 
 
+_HASHES = ContextVar("trust_hash_phase", default=None)
+
+
+@contextmanager
+def hash_phase():
+    token = _HASHES.set({})
+    try:
+        yield
+    finally:
+        _HASHES.reset(token)
+
+
+def reset_hashes():
+    if _HASHES.get() is not None:
+        _HASHES.set({})
+
+
 def sha256_file(path: Path) -> str:
+    cache = _HASHES.get()
+    if cache is None:
+        return _hash_bytes(path)
+    stat = path.stat()
+    key = (path, stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    if key not in cache:
+        cache[key] = _hash_bytes(path)
+    return cache[key]
+
+
+def _hash_bytes(path):
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(65536), b""):

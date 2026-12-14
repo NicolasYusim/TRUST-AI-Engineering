@@ -37,6 +37,8 @@ jobs:
         uses: ./
         with:
           sarif: 'true'
+          timeout: '120'
+          run-source: 'published'
           require-dataset: 'true'
           require-independent-scoring: 'true'
           public: 'true'
@@ -108,3 +110,5 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm test
+        env:
+          LENS: "1"

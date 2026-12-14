@@ -23,7 +23,7 @@ The first command keeps previous tests and dependencies. Review the new inventor
 
 ## Keep parameters local
 
-New tracking records and generated inventories use SHA-256 aliases for pytest parameter groups. Old IDs remain readable. Hashes can reveal repeated values and may be guessed from a small set. Prefer synthetic IDs in tests. Use `--public` for shared check output and keep verbose diagnostics private.
+New public drafts, tracking records and generated inventories use SHA-256 aliases for pytest parameter groups. Old IDs remain readable. Hashes can reveal repeated values and may be guessed from a small set. Prefer synthetic IDs in tests. Use `--public` for shared check output and keep verbose diagnostics private.
 
 ```sh
 trust doctor --privacy

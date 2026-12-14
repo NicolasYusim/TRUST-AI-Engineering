@@ -11,6 +11,6 @@ npm test
 
 The production build serves static files from `dist/` with relative URLs and bundled font notices. Vite reads the four micrograd fixtures and the offline triage summary at build time. The archived Codex comparison comes from the [published report](../case-studies/codex-triage.md). The replay calculates scores in the browser and shows recorded Python test counts. No remote model or analytics integration is used.
 
-For media generation, set `CAPTURE` to an existing temporary directory and `FILM=1` when running `npm test`. The capture produces a 1280 × 640 poster and 240 frames at 12 fps. Review the frames before replacing `public/social.png` and the README animation. Encode the release clip with FFmpeg using H.264, yuv420p and `-map_metadata -1`.
+See [film production](../media/studio/README.md). The test suite compares the replay JSON with the installed Python behavior. The docs build reads the same Markdown sources as the Wiki. Run with LENS=1 for an additional WebGL shader check.
 
 The [Pages workflow](../.github/workflows/pages.yml) publishes a release tag only after main CI passes on the same commit. The Python package build is independent of Node.

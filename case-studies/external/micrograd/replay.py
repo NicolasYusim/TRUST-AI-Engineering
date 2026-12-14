@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -60,6 +61,14 @@ def replay(root, upstream):
     run("trust", "verify", relative, "--run-id", run_id)
     inventory = subprocess.check_output(["trust", "inventory"], cwd=root)
     (root / ".trust/inventory.json").write_bytes(inventory)
+    # Exercise the committed-pin requirement in the disposable detached checkout only.
+    identity = {f"GIT_{role}_{key}": value for role in ("AUTHOR", "COMMITTER")
+                for key, value in (("NAME", "T.R.U.S.T. contributors"),
+                                   ("EMAIL", "trust-ai-engineering@users.noreply.github.com"))}
+    run("git", "add", "--force", "--", ".trust/inventory.json")
+    subprocess.run(["git", "-c", "commit.gpgSign=false", "commit", "-q", "-m", "Pin the example inventory",
+                    "--", ".trust/inventory.json"], cwd=root, check=True,
+                   env={**os.environ, **identity, "TZ": "UTC"})
     run("trust", "lint", "--strict")
     run("trust", "doctor", "--strict", "--privacy")
     run("trust", "check", "--require-run", "classifier:offline=" + run_id,

@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import ast
-import datetime as dt
 import json
 import re
 import sys
@@ -14,10 +12,11 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .privacy import PUBLIC, emit, sensitive
+from .privacy import portable_id, PUBLIC, emit, sensitive
 from .snapshot import assert_unchanged, protected_inputs as _protected_inputs, snapshot
 from .execution import TIMEOUT, TIMINGS
 from .runs import RUN_SOURCE
+from .draft import _test_ids, _unittest_suite, _unsupported, _not_applicable, _draft_manifest
 from .reporting import VERBOSE, Finding, as_sarif, check_output_target, issue, portable_report
 from .runs import RUN_ID, enforce_scoring, generate, preflight, review, verify_run, write_json
 from .protocol import PROFILE, assessment, scorer_warnings
@@ -222,241 +221,6 @@ def _matching_tests(root: Path, component: str, sources: list[Path]) -> list[Pat
     return matches
 
 
-def _test_ids(path: Path, import_root: Path, component: str) -> list[str]:
-    module = ".".join(path.relative_to(import_root).with_suffix("").parts)
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, SyntaxError):
-        tree = ast.Module(body=[], type_ignores=[])
-    found = []
-    for cls in tree.body:
-        if not isinstance(cls, ast.ClassDef):
-            continue
-        for method in cls.body:
-            if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)) and method.name.startswith("test"):
-                found.append(f"{module}.{cls.name}.{method.name}")
-    return found or [f"{module}.ContractTests.test_{component.replace('-', '_')}_contract"]
-
-
-def _unittest_suite(root: Path, targets: list[str], component: str) -> tuple[list[str], list[str]]:
-    """Keep the module prefix in required IDs aligned with unittest's import root."""
-    command = ["python3", "-m", "unittest"]
-    first = Path(targets[0])
-    if len(targets) == 1 and first.parent == Path("tests"):
-        # Preserve the discovery root and IDs of existing single-file drafts.
-        command.extend(["discover", "-s", "tests", "-p", first.name, "-v"])
-        import_root = root / "tests"
-    else:
-        # Explicit paths also handle *_test.py and duplicate basenames in subdirectories.
-        command.extend(["-v", *targets])
-        import_root = root
-    ids = [test_id for target in targets for test_id in _test_ids(root / target, import_root, component)]
-    return command, ids
-
-
-def _unsupported() -> dict[str, Any]:
-    return {
-        "status": "unsupported",
-        "rationale": "Evidence has not been reviewed for this generated draft.",
-        "evidence": [],
-    }
-
-
-def _not_applicable(rationale: str) -> dict[str, Any]:
-    return {
-        "status": "not_applicable",
-        "rationale": rationale,
-        "evidence": [],
-    }
-
-
-def _draft_manifest(
-    component: str,
-    owner: str,
-    code_paths: list[str],
-    test_paths: list[str],
-    command: list[str],
-    suite_hash: str,
-    test_ids: list[str],
-) -> dict[str, Any]:
-    today = str(dt.date.today())
-    evidence_path = f"case-studies/results/{component}.json"
-    inactive_confirmation = _not_applicable(
-        "The generated draft starts in advisory mode with no external effects."
-    )
-    inactive_confirmation.update(
-        {"identity_source": "not_applicable", "bound_to_plan": False}
-    )
-    inactive_idempotency = _not_applicable(
-        "The generated draft starts in advisory mode with no external writes."
-    )
-    inactive_idempotency.update(
-        {"key_scope": "not_applicable", "payload_binding": False}
-    )
-    inactive_transaction = _not_applicable(
-        "The generated draft starts in advisory mode with no effects to reverse."
-    )
-    inactive_transaction.update(
-        {
-            "strategy": "not_applicable",
-            "rollback_or_compensation": (
-                "No write effects are declared in advisory mode."
-            ),
-        }
-    )
-    inactive_approval = _not_applicable(
-        "The generated draft starts in advisory mode with no irreversible action."
-    )
-    inactive_approval.update(
-        {"identity_source": "not_applicable", "independent_from_owner": False}
-    )
-
-    return {
-        "schema_version": "2.1",
-        "lifecycle": "draft",
-        "component": component,
-        "description": f"Generated assurance draft for the {component} AI component.",
-        "owner": owner,
-        "risk": {
-            "consequence_tier": "low",
-            "likelihood": "possible",
-            "exposure": "internal",
-            "detectability": "medium",
-            "rationale": (
-                "Generated default; review the real consequence and exposure "
-                "before activation."
-            ),
-            "reviewed_by": "unassigned-reviewer",
-            "reviewed_at": today,
-        },
-        "implementation": {"code": code_paths, "tests": test_paths},
-        "data": {
-            "classification": "internal",
-            "pii_allowed": False,
-            "retention_days": {
-                "value": 0,
-                "unit": "days",
-                "basis": "illustrative",
-                "rationale": (
-                    "Generated placeholder; apply the component data-retention "
-                    "policy."
-                ),
-            },
-        },
-        "authority": {
-            "mode": "advisory",
-            "allowed_tools": [],
-            "allowed_resources": [],
-            "allowed_network_destinations": [],
-            "max_effects": {
-                "value": 0,
-                "unit": "effects",
-                "basis": "illustrative",
-                "rationale": (
-                    "Generated advisory default; review transitive tool authority."
-                ),
-            },
-            "confirmation": inactive_confirmation,
-            "idempotency": inactive_idempotency,
-            "transaction_or_compensation": inactive_transaction,
-            "independent_approval": inactive_approval,
-        },
-        "traceability": {
-            "prompt_versioning": _unsupported(),
-            "input_provenance": _unsupported(),
-            "input_provenance_method": "artifact_reference",
-            "source_provenance": _unsupported(),
-            "source_provenance_method": "artifact_reference",
-            "tool_event_logging": _unsupported(),
-        },
-        "resilience": {
-            "timeout_ms": {
-                "value": 30000,
-                "unit": "ms",
-                "basis": "illustrative",
-                "rationale": (
-                    "Generated placeholder; measure the component total deadline."
-                ),
-            },
-            "max_attempts": {
-                "value": 1,
-                "unit": "attempts",
-                "basis": "illustrative",
-                "rationale": (
-                    "Generated placeholder; review retry and fallback behavior."
-                ),
-            },
-            "failure_mode": "fail_closed",
-            "fallback": (
-                "Generated default; define the observable behavior when the AI "
-                "path fails."
-            ),
-            "owner": owner,
-            "bounded_recovery": _unsupported(),
-            "service_objective": _unsupported(),
-        },
-        "utility": {
-            "expected_benefit": _unsupported(),
-            "latency_slo_ms": {
-                "value": 30000,
-                "unit": "ms",
-                "basis": "illustrative",
-                "rationale": (
-                    "Generated placeholder; replace it with a measured objective."
-                ),
-            },
-            "monthly_budget_usd": {
-                "value": 0,
-                "unit": "USD/month",
-                "basis": "illustrative",
-                "rationale": (
-                    "Generated placeholder; define the component budget and "
-                    "evidence basis."
-                ),
-            },
-            "output_token_limit": {
-                "value": 1,
-                "unit": "reference_tokens",
-                "basis": "illustrative",
-                "rationale": (
-                    "Generated placeholder; define and test the actual output bound."
-                ),
-            },
-            "resource_bounds": _unsupported(),
-        },
-        "evaluation": {
-            "suite": {
-                "path": test_paths[0],
-                "sha256": suite_hash,
-                "command": command,
-                "test_ids": test_ids,
-                "population": (
-                    "Generated draft; define the evaluated population and exclusions."
-                ),
-                "evaluated_at": today,
-                "evidence": evidence_path,
-            },
-            "blocking_metrics": {},
-            "slices": [],
-            "uncertainty_control": _unsupported(),
-            "slice_analysis": _unsupported(),
-            "oversight": _unsupported(),
-        },
-        "security": {
-            "threat_model": _unsupported(),
-            "tenant_isolation": "not_applicable",
-            "secrets": _unsupported(),
-            "sandbox": _unsupported(),
-            "audit": _unsupported(),
-        },
-        "operations": {
-            "alerts": _unsupported(),
-            "runbook": _unsupported(),
-        },
-        "exceptions": [],
-    }
-
-
 def _add_component(
     root: Path,
     raw_path: str,
@@ -543,6 +307,12 @@ def _add_component(
             if problems or not ids or len(ids) != len(set(ids)):
                 _print_errors(problems or ["unittest needs a nonempty set of distinct test IDs"])
                 return 1
+    if runner == "pytest" and (PUBLIC.get() or sensitive(ids)):
+        ids = [portable_id(i) for i in ids]
+        if len(set(ids)) != len(ids) or sensitive(ids):
+            emit("Choose neutral pytest function names and distinct IDs.")
+            return 1
+        emit("Parameters are pinned by digest. Use neutral pytest ids= for public projects.")
     manifest = _draft_manifest(
         component, owner, [_repository_path(path, root) for path in sources],
         targets, command, suite_hash, ids,
@@ -564,9 +334,6 @@ def _add_component(
         emit(f"  Tests: none found; expected {_repository_path(expected_test, root)}")
     suite = manifest["evaluation"]["suite"]
     if tests:
-        if sensitive(suite["test_ids"]):
-            emit("Warning: sensitive test IDs are stored verbatim in this local draft. "
-                 "Set neutral pytest ids= and regenerate before sharing.")
         emit(f"  Review test IDs: {', '.join(suite['test_ids'])}")
         if runner == "unittest" and not collect_unittest:
             emit("  IDs are inferred. For inherited tests, use --collect-unittest when adding a trusted project.")
@@ -880,7 +647,10 @@ def build_parser() -> argparse.ArgumentParser:
         help=argparse.SUPPRESS,
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
-    subparsers.add_parser("demo", help="replay a model change in a temporary offline project")
+    replay = subparsers.add_parser("demo", help="replay a model change in a temporary offline project")
+    replay.add_argument("--fifth-case", action="store_true", help="extend the evaluation with a boundary case")
+    replay.add_argument("--json", action="store_true", help="print a machine-readable replay")
+    subparsers.add_parser("quickstart", help="create a working classifier example in an empty directory")
     init = subparsers.add_parser("init", help="initialize T.R.U.S.T. in this repository")
     init.add_argument("--minimal", action="store_true", help="start with file fingerprints and tests only")
     privacy = subparsers.add_parser("privacy", help="scan metadata, selected files or staged blobs without printing values")
@@ -1023,6 +793,10 @@ def main(argv: list[str] | None = None) -> int:
     public = PUBLIC.set(getattr(args, "public", False))
     token = VERBOSE.set(getattr(args, "verbose", False) and not PUBLIC.get())
     try:
+        if args.command == "check":
+            from .schema import hash_phase
+            with hash_phase():
+                return _dispatch(args)
         return _dispatch(args)
     except (ValueError, OSError, TypeError, KeyError, AttributeError, IndexError,
             OverflowError, RecursionError, re.error) as exc:
@@ -1103,7 +877,10 @@ def _dispatch(args) -> int:
         return 0
     if args.command == "demo":
         from .demo import demonstrate
-        return demonstrate()
+        return demonstrate(fifth=args.fifth_case, machine=args.json)
+    if args.command == "quickstart":
+        from .demo import quickstart
+        return quickstart(root)
     if args.command == "init":
         code = _init_project(root, minimal=args.minimal)
         if not code and args.minimal and not (root / TRACK).exists():

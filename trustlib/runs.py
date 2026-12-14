@@ -18,6 +18,7 @@ from .evidence import subject_paths
 from .decisions import HARD_OUTCOMES, extra_failures
 from .framework import policy_requirements
 from .framework import COMPARATORS, _load_repository_specs, _run_adapter, _verify_exceptions, lint_manifest
+from .privacy import match_tests
 from .schema import load_json_yaml, repository_file, sha256_file, strict_json, validate_schema
 from .reporting import runner_detail
 from .policy import installed_specs_root, spec_root
@@ -108,7 +109,7 @@ def preflight(root, manifest_path, name=None, *, collect=False, imports=False):
             if command[2] == "pytest":
                 command[3:3] = ["--collect-only", "-q"]
             ids, errors = _run_adapter(tuple(command), checkout, collect=True)
-            if errors or len(set(ids)) != len(ids) or set(spec["test_ids"]) - set(ids):
+            if errors or len(set(ids)) != len(ids) or set(spec["test_ids"]) - set(match_tests(spec["test_ids"], dict.fromkeys(ids))):
                 raise ValueError("isolated collection failed or omitted required test IDs. Review protocol inputs.")
     return spec
 
@@ -204,6 +205,7 @@ def generate(root, manifest_path, name=None):
             write_json(evidence_path, evidence)
             outcomes, errors = _run_adapter(tuple(spec["command"]), checkout,
                                             env={**os.environ, "TRUST_EVAL_RESULT": str(evidence_path)})
+            outcomes = match_tests(spec["test_ids"], outcomes)
             for relative, expected in spec["subject_inputs"].items():
                 if sha256_file(local_file(checkout, relative)) != expected:
                     raise ValueError(f"evaluation changed its input: {relative}")
@@ -284,8 +286,9 @@ def _validate_completed(record):
         raise ValueError("empty test or observation name")
 
 
-def read_run(root, run_id):
-    record = load_json_yaml(run_path(root, run_id), root)
+def read_run(root, run_id, *, verification=None):
+    path = run_path(root, run_id)
+    record = load_json_yaml(path, root)
     if not isinstance(record, dict) or record.get("run_id") != run_id:
         raise ValueError("run identity mismatch")
     if record.get("status") == "incomplete":
@@ -294,11 +297,14 @@ def read_run(root, run_id):
     if checksum != digest({k: v for k, v in record.items() if k != "sha256"}):
         raise ValueError("run record digest differs")
     _validate_completed(record)
+    if verification is not None:
+        verification.update(run_sha256=checksum, approval_digest=record.get("approval_digest"),
+                            source="local" if path.is_relative_to(root / ".trust") else "published")
     return record
 
 
-def _verify_measurement(root, manifest_path, run_id, expected_profile=None):
-    record = read_run(root, run_id)
+def _verify_measurement(root, manifest_path, run_id, expected_profile=None, verification=None):
+    record = read_run(root, run_id, verification=verification)
     profile = record["spec"].get("profile_name")
     if not isinstance(profile, str) or not profile:
         raise ValueError("invalid evaluation profile")
@@ -331,10 +337,7 @@ def enforce_scoring(gates, coverage, checks):
 
 def verify_run(root, manifest_path, run_id, *, expected_profile=None, allowed_signers=None,
                signature_mode="exact-commit", verification=None):
-    record = _verify_measurement(root, manifest_path, run_id, expected_profile)
-    if verification is not None:
-        verification.update(run_sha256=record["sha256"], approval_digest=record.get("approval_digest"),
-                            source="local" if run_path(root, run_id).is_relative_to(root / ".trust") else "published")
+    record = _verify_measurement(root, manifest_path, run_id, expected_profile, verification)
     current = approval_digest(root, manifest_path)
     if current != record.get("approval_digest"):
         raise ValueError("exception approval changed or is unrecorded. Review with trust eval review")

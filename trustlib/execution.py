@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .decisions import HARD_OUTCOMES
 from .reporting import runner_detail
-from .schema import strict_json
+from .schema import reset_hashes, strict_json
 
 TIMEOUT = ContextVar("timeout", default=60)
 TIMINGS = ContextVar("timings", default=None)
@@ -18,7 +18,10 @@ TIMINGS = ContextVar("timings", default=None)
 
 def _run_adapter(command, root, *, collect=False, env=None):
     start = time.monotonic()
-    result = _execute(command, root, collect=collect, env=env)
+    try:
+        result = _execute(command, root, collect=collect, env=env)
+    finally:
+        reset_hashes()
     entries = TIMINGS.get()
     if entries is not None:
         data, errors = result

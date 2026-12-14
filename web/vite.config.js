@@ -1,3 +1,4 @@
+import {documents} from "./pages.mjs"
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import { readFileSync } from 'node:fs'
@@ -20,7 +21,7 @@ export default defineConfig({
       }
     }
   },
-  plugins: [tailwindcss(), {
+  plugins: [tailwindcss(),documents(), {
     name: 'font-notices',
     generateBundle() {
       for (const [family, dir] of Object.entries({manrope:'@fontsource-variable/manrope',plex:'@fontsource/ibm-plex-mono'})) {

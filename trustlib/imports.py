@@ -12,7 +12,7 @@ def _rows(provider, raw):
         except ValueError:
             obj = [strict_json(row) for row in text.splitlines() if row.strip()]
         if isinstance(obj, dict):
-            if "testIdx" in obj:
+            if "results" not in obj and obj.keys() & {"testIdx", "success", "gradingResult", "error"}:
                 return [obj]
             rows = obj.get("results")
             return rows.get("results") if isinstance(rows, dict) else rows
@@ -23,7 +23,8 @@ def _rows(provider, raw):
             return obj
         if obj.get("conversationalTestCases") or obj.get("conversational_test_cases"):
             return None  # Do not silently drop a second population.
-        return obj.get("testCases", obj.get("test_cases", obj.get("test_results")))
+        keys = obj.keys() & {"testCases", "test_cases", "test_results"}
+        return obj[keys.pop()] if len(keys) == 1 else None
     return None
 
 
@@ -47,15 +48,20 @@ def import_results(provider, path):
                     raise ValueError(f"conflicting assertion at row {index + 1}")
                 success = grade["pass"]
         else:
+            if ("metricsData" in item and "metrics_data" in item
+                    or "success" in item and type(success) is not bool and not item.get("error")):
+                raise ValueError(f"invalid or ambiguous result at row {index + 1}")
             metrics = item.get("metricsData", item.get("metrics_data", []))
             if not isinstance(metrics, list) or not all(isinstance(m, dict) for m in metrics):
                 raise ValueError(f"invalid metrics at row {index + 1}")
+            if any(type(m.get("success")) is not bool and not m.get("error") for m in metrics):
+                raise ValueError(f"invalid metric result at row {index + 1}")
             if any(m.get("error") for m in metrics):
                 counts["errors"] += 1
                 continue
             if success is None and metrics and all(type(m.get("success")) is bool for m in metrics):
                 success = all(m["success"] for m in metrics)
-            if success is True and any(m.get("success") is False for m in metrics):
+            if metrics and success is not all(m["success"] for m in metrics):
                 raise ValueError(f"conflicting metric at row {index + 1}")
         if item.get("error"):
             counts["errors"] += 1

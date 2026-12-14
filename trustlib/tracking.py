@@ -1,13 +1,11 @@
 """Minimal file freshness plus real tests. This mode makes no control claims."""
 
-import hashlib
-import re
 from pathlib import Path
 
 from .evidence import tests_for_file
 from .framework import _run_adapter
 from .preflight import check_inputs
-from .privacy import emit, sensitive
+from .privacy import portable_id, emit, sensitive
 from .reporting import Finding, issue
 from .runs import digest, local_file, write_json
 from .schema import load_json_yaml, sha256_file
@@ -47,14 +45,6 @@ def _command(root, tests, runner):
         from .cli import _unittest_suite
         return _unittest_suite(root, tests, "tracked")[0]
     raise ValueError("unknown tracking runner")
-
-
-def portable_id(test):
-    """Keep the pytest module and function, pin the full parameter group by digest."""
-    name, sep, parameters = test.partition("[")
-    if "::" not in name or not sep or re.fullmatch(r"sha256-[0-9a-f]{64}\]", parameters):
-        return test
-    return name + "[sha256-" + hashlib.sha256(parameters.encode()).hexdigest() + "]"
 
 
 def stable_ids(ids, tests, runner):

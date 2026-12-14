@@ -35,6 +35,16 @@ def check_inventory(root, paths, required=False):
         if required:
             raise ValueError("Missing .trust/inventory.json. Review the output of trust inventory.")
         return
+    if required and any((parent / ".git").exists() for parent in [root, *root.parents]):
+        try:
+            committed = subprocess.check_output(["git", "show", "HEAD:./.trust/inventory.json"],
+                                                cwd=root, stderr=subprocess.DEVNULL)
+            subprocess.run(["git", "ls-files", "--error-unmatch", "--", ".trust/inventory.json"],
+                           cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        except (OSError, subprocess.SubprocessError):
+            raise ValueError("Commit .trust/inventory.json before requiring a checked-in inventory.") from None
+        if strict_json(committed.decode("utf-8")) != load_json_yaml(file, root):
+            raise ValueError("The inventory differs from the committed .trust/inventory.json.")
     expected = load_json_yaml(file, root)
     actual = inventory(root, paths)
     # Compare legacy cleartext pins in memory, never emit them on inventory refresh.

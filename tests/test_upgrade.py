@@ -99,7 +99,12 @@ class UpgradeTests(EvaluationProject):
         self.assertEqual(0, code, out)
         self.assertIn("neutral pytest", out)
         draft = self.file.parent.parent / "param/trust.yaml"
-        self.assertIn(addresses[0], draft.read_text())
+        self.assertNotIn(addresses[0], draft.read_text())
+        self.assertIn("[sha256-", draft.read_text())
+        # Check the doctor still warns about private legacy drafts.
+        legacy = read(draft)
+        legacy["evaluation"]["suite"]["test_ids"][0] = "tests/test_agent.py::test_names[" + addresses[0] + "]"
+        write(draft, legacy)
         code, diagnosis = self.cli("doctor", "--privacy")
         self.assertEqual(1, code)
         self.assertIn("sensitive metadata", diagnosis)

@@ -7,13 +7,14 @@ import '@fontsource/ibm-plex-mono/latin-400.css'
 import './style.css'
 import Stack from './Stack'
 import cases from '../case-studies/external/micrograd/overlay/cases.json'
+import replay from './replay.json'
 import tickets from '../case-studies/stratified/summary.json'
 
 const cn = (...args) => twMerge(clsx(args))
 const repo = 'https://github.com/NicolasYusim/TRUST-AI-Engineering'
-const source = repo+'/tree/v0.3.0/'
+const source = repo+'/tree/v0.3.1/'
 const command = 'uvx --from trust-ai-engineering trust demo'
-const view = new URLSearchParams(location.search)
+const fifth = command+' --fifth-case'
 const labels = ['Original', 'Double the weights', 'Re-evaluate']
 const compare = 'trust compare 0d989a7b-da5b-45bb-afde-03b55627365a 9a53c912-6583-4880-b6bb-a5ad3ba0d9fc'
 
@@ -31,16 +32,14 @@ function Copy({text}) {
     </button><span role="status">{status}</span></div>
 }
 
-function Title() {
-  return <h1>Your tests passed.<br/><em>Was this the model you evaluated?</em></h1>
-}
 function Brand() {
   return <div className="brand flex items-center gap-2"><img width="37" height="37" src="./mark.svg" alt=""/>T.R.U.S.T.</div>
 }
 function Experiment({num,title,href,desc,cmd,children}) {
-  return <article className="study grid gap-6 md:grid-cols-2">
+  return <article className="study">
+    <img loading="lazy" width="840" height="600" alt="" src={'./shot-'+('ABCDEF'.indexOf(num[0])+1)+'.webp'}/>
     <div><div className="label">{num}</div><h3>{title}</h3><p>{desc}</p>
-      <a href={source+'case-studies/'+href}>Read the experiment ↗</a></div>
+      <a href={source+href}>Read the experiment ↗</a></div>
     <div>{children}<details><summary>Reproduce from the checkout</summary><Copy text={cmd}/></details></div>
   </article>
 }
@@ -48,21 +47,31 @@ function Catalogue() {
   return <section id="experiments">
     <div className="label">02 / Reproducible experiments</div>
     <h2>What does a passing score tell you?</h2>
-    <Experiment num="A / micrograd" title="One model file changed" href="external/micrograd"
+    <div className="shelf">
+    <Experiment num="A / micrograd" title="One model file changed" href="case-studies/external/micrograd"
       desc="We built a four-case classifier with micrograd. Doubling both weights preserves the labels. This independent experiment uses synthetic inputs." cmd="python case-studies/external/micrograd/replay.py">
       <div className="strip grid grid-cols-3">{['Original','Weights ×2','Re-evaluated'].map((t,j)=><div key={t}>{t}<strong className={j===1?'bad':''}>{j===1?'× Stale':'✓ Current'}</strong></div>)}</div>
     </Experiment>
-    <Experiment num="B / Offline triage" title="40 more correct routes" href="stratified"
+    <Experiment num="B / Offline triage" title="40 more correct routes" href="case-studies/stratified"
       desc="The candidate eliminates unsafe routes on 24 review cases. Both classifiers miss the 80% accuracy threshold on 120 synthetic tickets." cmd="python case-studies/stratified/replay.py --check">
       {['baseline','candidate'].map(k=>{
         const item = tickets[k]
         return <div key={k} className="bar">{k} · {item.correct}/{item.cases} correct · {item.unsafe_routes}/{item.review_required} unsafe
           <div><i style={{width:item.correct/item.cases*100+'%'}}/></div></div>})}
     </Experiment>
-    <Experiment num="C / Archived Codex runs" title="Two configurations tied" href="codex-triage.md"
+    <Experiment num="C / Archived Codex runs" title="Two configurations tied" href="case-studies/codex-triage.md"
       desc="GPT-6.2 Sol and Astra agreed on every synthetic ticket. Sixteen cases give too little evidence to choose a production model. Replay the saved predictions offline." cmd={compare}>
       <div className="strip grid grid-cols-2">{['Sol','Astra'].map(t=><div key={t}>{t}<strong>16/16 correct</strong>0/5 unsafe routes</div>)}</div>
     </Experiment>
+    <Experiment num="D / Boundary case" title="What four tests missed" href="docs/fifth-case.md"
+      desc="An extra input exposes a changed decision. We supply the case and evaluate all five." cmd={fifth}/>
+    <Experiment num="E / Agent actions" title="Revoke a permit" href="docs/ticket-runtime.md"
+      desc="See how an SQLite controller handles a revoked action and a lost response on a synthetic ticket."
+      cmd="trust runtime demo components/support-ticket-triage/trust.yaml"/>
+    <Experiment num="F / Exceptions" title="Approval expires" href="docs/decisions-and-exceptions.md"
+      desc="Replay independent approval and a time-limited exception against the same policy."
+      cmd="python -m unittest discover -s tests -p test_framework.py -k exception_expiry"/>
+    </div>
   </section>
 }
 function predict(model) {
@@ -119,57 +128,70 @@ function Demo({step,setStep,format,setFormat}) {
     <p className="note">The browser calculates scores from the four fixtures and compares file hashes. Test counts come from the Python demo. Run the CLI to execute the tests locally.</p>
   </section>
 }
+const action=['Change the model','Re-evaluate','Add the fifth case','Replay']
+const status=['Evidence matches','Changed inputs: model.json','Evidence matches','Accuracy below 100%']
+const message=[
+  'The original classifier has four correct predictions. Change its weights and bias.',
+  'Both tests still pass. The saved report belongs to the previous model.',
+  'The new report matches. Could a missing test still change your verdict?',
+  'We added [−2, −3]. The model predicts negative. The expected label is positive.'
+]
+
 function Experience() {
-  const [step,setStep]=useState(0), [format,setFormat]=useState(false)
-  const [pose,setPose]=useState([0,0])
-  const reduced=useReducedMotion()
+  const [step,choose]=useState(0)
+  const [classic,change]=useState(0), [format,setFormat]=useState(false)
+  const state=replay[step]
   useEffect(()=>{
-    if (reduced || !matchMedia('(hover:hover)').matches) return
-    let frame,dx=0,dy=0
-    const update=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>setPose([dx,dy+Math.min(scrollY/500,1)*.06]))}
-    const move=e=>{dx=(e.clientX/innerWidth-.5)*.23;dy=(e.clientY/innerHeight-.5)*.08;update()}
-    window.addEventListener('pointermove',move)
-    window.addEventListener('scroll',update)
-    return ()=>{window.removeEventListener('pointermove',move);window.removeEventListener('scroll',update);cancelAnimationFrame(frame)}
-  },[reduced])
+    const visit=()=>document.getElementById(location.hash.slice(1))?.scrollIntoView()
+    let ready=true
+    document.fonts.ready.then(()=>{if(ready)requestAnimationFrame(visit)})
+    window.addEventListener('hashchange',visit)
+    return ()=>{ready=false;window.removeEventListener('hashchange',visit)}
+  },[])
   return <>
-    <header className="flex justify-between items-center"><Brand/><nav className="flex items-center">
-      <a href="#experiments">Experiments</a><a href={source+'docs/verification.md'}>Docs</a><a href={repo}>GitHub ↗</a>
-    </nav></header>
+    <a className="skip" href="#fifth">Skip to experiment</a>
+    <header className="flex justify-between items-center"><Brand/>
+      <nav className="flex items-center"><a href="#experiments">Experiments</a><a href="./docs/">Docs</a>
+        <a href="./media/">Media</a><a href={repo}>GitHub ↗</a></nav>
+    </header>
     <main>
-      <section className="hero grid items-center">
-        <div><div className="label">Python CLI &nbsp; / &nbsp; v0.3.0</div>
-          <Title/>
-          <p>T.R.U.S.T. checks that saved evaluations still match the model, code and tests in your pull request.</p>
-          <Copy text={command}/>
-          <div className="links flex items-center gap-6 flex-wrap">
-            <a className="primary" href="#demo" onClick={()=>{setFormat(false);setStep(1)}}>Double the weights ↓</a>
-            <a href={source+'#quick-start'}>Install the CLI ↗</a>
-          </div>
+      <section className="hero" id="fifth">
+        <div className="intro">
+          <div className="label">T.R.U.S.T. 0.3.1　 /　 The fifth case</div>
+          <h1>Your tests passed.<br/><em>Your model changed.</em></h1>
+          <p>Catch stale AI evaluations before you merge. Check models, prompts and required tests in CI.</p>
         </div>
-        <figure><Stack tilt={reduced?0:pose[0]} lift={reduced?0:pose[1]} stale={step===1}/>
-        <figcaption>Fig. 01 &nbsp; / &nbsp; {step===1?'Stale evidence · CI fails':'Evidence matches · CI passes'}</figcaption></figure>
+        <Stack step={step}/>
+        <div className="panel">
+          <div role="status" aria-atomic="true" className={'trace '+state.decision}>
+            <strong>{state.decision==='passed'?'✓ PASS':'× FAIL'}　{status[step]}</strong>
+            <div>{state.correct}/{state.total} correct　 {state.passed}/{state.required} tests　 {step===3?'80%':'100%'}</div>
+            <p>{message[step]}</p>
+          </div>
+          <div className="flex items-center gap-4">
+            <button className="primary" onClick={()=>choose((step+1)%4)}>{action[step]} <span aria-hidden="true">→</span></button>
+            <a href={repo+'/releases/download/v0.3.1/trust-0.3.1.mp4'}>Watch 24s ↗</a>
+          </div>
+          <Copy text={fifth}/>
+          <details><summary>Inspect model.json and the recorded verdict</summary>
+            <pre>{JSON.stringify(state.model)}<br/>File　 {state.sha256.slice(0,12)}<br/>Report {state.bound_sha256.slice(0,12)}</pre>
+            <p>Recorded by the Python demo. We chose the fifth input to test a boundary. A matching file hash cannot reveal an omitted test.</p>
+            <a href="./docs/quickstart/">Run this locally →</a>
+          </details>
+        </div>
       </section>
-      <Demo {...{step,setStep,format,setFormat}}/>
+      <Demo step={classic} setStep={change} format={format} setFormat={setFormat}/>
       <Catalogue/>
+      <section className="outro">
+        <div className="label">03 / Start with one file</div><h2>What changed since your last run?</h2>
+        <p>Pin a model and its passing tests, then check them on each pull request.</p>
+        <Copy text={'trust init --minimal\ntrust track model.json --tests tests/test_model.py\ntrust check'}/>
+        <a href="./docs/github-actions/">GitHub Actions →</a>　<a href="./docs/integrations/">Integrations →</a>
+      </section>
     </main>
-    <footer className="flex flex-wrap gap-6 justify-between"><Brand/><a href={repo+'/releases/tag/v0.3.0'}>Release notes ↗</a><a href="https://pypi.org/project/trust-ai-engineering/">PyPI ↗</a><a href={source+'LICENSE'}>License ↗</a></footer>
+    <footer className="flex flex-wrap gap-5 justify-between"><Brand/><a href="./changelog/">Release notes</a>
+      <a href={repo+'/wiki'}>Wiki</a><a href={repo}>Source ↗</a>
+      <a href="https://pypi.org/project/trust-ai-engineering/">PyPI ↗</a></footer>
   </>
 }
-
-function Poster({film}) {
-  const [time,set]=useState(0)
-  useEffect(()=>{window.renderFrame=set;return ()=>{delete window.renderFrame}},[])
-  const step=film?time<5?0:time<12?1:2:1
-  return <main className="poster grid items-center">
-    <div><Brand/><div className="label">{film?'0'+(step+1)+' / '+labels[step]:'Evidence checks for AI engineering'}</div>
-      {film && time>=3?<h1>{['Four correct predictions.', 'Same labels. Stale evidence.', 'New evaluation. Matching evidence.'][step]}</h1>:<Title/>}
-      <Results {...state(step)}/>
-      <code>{film && time<15?['model.json  [1, -1]','Changed inputs: model.json','model.json  [2, -2]'][step]:command}</code>
-    </div>
-    <Stack stale={step===1} tilt={film?Math.sin(time*.45)*.13:0}/>
-  </main>
-}
-createRoot(document.getElementById('root')).render(<MotionConfig reducedMotion="user">
-  {view.has('film') || view.has('poster')?<Poster film={view.has('film')}/>:<Experience/>}
-</MotionConfig>)
+createRoot(document.getElementById('root')).render(<MotionConfig reducedMotion="user"><Experience/></MotionConfig>)

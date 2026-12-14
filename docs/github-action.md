@@ -18,10 +18,12 @@ jobs:
         with:
           python-version: '3.13'
       # Install your project and test dependencies here.
-      - uses: NicolasYusim/TRUST-AI-Engineering@v0.3.0
+      - uses: NicolasYusim/TRUST-AI-Engineering@v0.3.1
         id: trust
         with:
           sarif: 'true'
+          timeout: '120'
+          run-source: 'auto'
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.trust.outputs.json-path != '' }}
         with:
@@ -30,6 +32,8 @@ jobs:
             ${{ steps.trust.outputs.json-path }}
             ${{ steps.trust.outputs.sarif-path }}
 ```
+
+The timeout applies to each test or collection command and defaults to 60 seconds (1–86400). Use `run-source` to choose `auto`, `published` or `local` for required runs.
 
 The action runs `trust check` at the checkout root. It returns the CLI exit status and adds counts to the job summary. JSON is always requested. Setting `sarif` to `'true'` also produces a SARIF file. The last step above saves both files, including failed decisions. Remove that step to keep reports on the runner. Uploading alerts to Code Scanning is a separate step with its own permissions. See the [reference workflow](../.github/workflows/ci.yml).
 

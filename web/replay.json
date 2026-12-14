@@ -1,0 +1,78 @@
+[
+  {
+    "step": 1,
+    "title": "Evaluate the original model",
+    "model": {
+      "weights": [
+        1,
+        -1
+      ],
+      "bias": 0
+    },
+    "sha256": "a7a1f1ee62232a0869070d535314090594757e48c8c06eb055b36c30af51930e",
+    "bound_sha256": "a7a1f1ee62232a0869070d535314090594757e48c8c06eb055b36c30af51930e",
+    "correct": 4,
+    "total": 4,
+    "passed": 2,
+    "required": 2,
+    "decision": "passed",
+    "fifth_score": 1
+  },
+  {
+    "step": 2,
+    "title": "Change the decision boundary",
+    "model": {
+      "weights": [
+        3,
+        -2
+      ],
+      "bias": -1
+    },
+    "sha256": "a328ba62633c3d9b4b85f191ae86d07b536adbf465c0271c23d1a8b1bf32b948",
+    "bound_sha256": "a7a1f1ee62232a0869070d535314090594757e48c8c06eb055b36c30af51930e",
+    "correct": 4,
+    "total": 4,
+    "passed": 2,
+    "required": 2,
+    "decision": "stale",
+    "fifth_score": -1
+  },
+  {
+    "step": 3,
+    "title": "Re-evaluate the model",
+    "model": {
+      "weights": [
+        3,
+        -2
+      ],
+      "bias": -1
+    },
+    "sha256": "a328ba62633c3d9b4b85f191ae86d07b536adbf465c0271c23d1a8b1bf32b948",
+    "bound_sha256": "a328ba62633c3d9b4b85f191ae86d07b536adbf465c0271c23d1a8b1bf32b948",
+    "correct": 4,
+    "total": 4,
+    "passed": 2,
+    "required": 2,
+    "decision": "passed",
+    "fifth_score": -1
+  },
+  {
+    "step": 4,
+    "title": "Add the fifth case and evaluate",
+    "model": {
+      "weights": [
+        3,
+        -2
+      ],
+      "bias": -1
+    },
+    "sha256": "a328ba62633c3d9b4b85f191ae86d07b536adbf465c0271c23d1a8b1bf32b948",
+    "bound_sha256": "a328ba62633c3d9b4b85f191ae86d07b536adbf465c0271c23d1a8b1bf32b948",
+    "correct": 4,
+    "total": 5,
+    "passed": 1,
+    "required": 2,
+    "decision": "failed",
+    "fifth_score": -1
+  }
+]
