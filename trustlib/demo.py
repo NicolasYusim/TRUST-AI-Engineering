@@ -17,7 +17,7 @@ from .runs import write_json
 from .schema import sha256_file
 
 
-def _prepare(root):
+def _prepare(root, *, full=False):
     # Reuse the external example's reviewed controls, measurements and two tests.
     fixture = installed_specs_root() / "case-studies/external/micrograd"
     with contextlib.redirect_stdout(io.StringIO()):
@@ -32,7 +32,12 @@ def _prepare(root):
     manifest = json.loads((fixture / "trust.yaml").read_text(encoding="utf-8"))
     manifest["description"] = "Offline linear classifier with four synthetic input pairs."
     manifest["implementation"]["dependencies"] = ["model.json", "cases.json", "evaluation.py", ".trust/policies/risk-tiers.yaml"]
-    del manifest["evaluation"]["generation"]
+    if full:
+        for name in ("evaluate_run.py", "run-protocol.json"):
+            shutil.copyfile(fixture / "overlay" / name, root / name)
+        manifest["evaluation"]["generation"]["profiles"]["offline"]["configuration"]["model"] = "linear-classifier"
+    else:
+        del manifest["evaluation"]["generation"]
     path = root / ".trust/components/classifier/trust.yaml"
     write_json(path, manifest)
     return path, manifest["evaluation"]["suite"]
@@ -56,15 +61,23 @@ print(json.dumps([round(accuracy * len(CASES)), len(CASES)]))
     return json.loads(output)
 
 
-def quickstart(root):
+def quickstart(root, *, full=False):
     if not root.is_dir() or any(root.iterdir()):
         raise ValueError("Choose an existing empty directory for trust quickstart.")
-    path, _ = _prepare(root)
+    path, _ = _prepare(root, full=full)
+    if full:
+        from .workspace import inventory
+        write_json(root / ".trust/inventory.json", inventory(root, [path]))
+        (root / ".gitignore").write_text(".trust/runs/\n.venv/\n__pycache__/\n", encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k not in ("TRUST_EVAL_RESULT", "PYTHONPATH")}
     _measure(root, True, env)
     _, problems = verify_components([path], root)
     if problems[path]:
         raise ValueError("The example did not pass verification")
+    if full:
+        print("Review .trust/inventory.json before committing. Keep .trust/runs/ private.")
+        print("trust eval preflight .trust/components/classifier/trust.yaml --profile offline")
+        print("trust eval run .trust/components/classifier/trust.yaml --profile offline")
     print("Created one verified classifier. Run trust check, then edit model.json and check again.")
     print("Review .trust/components/classifier/trust.yaml before adapting the example.")
     return 0

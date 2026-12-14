@@ -1,0 +1,17 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:02.000
+4/4 correct.
+New weights. Old report.
+
+00:00:02.000 --> 00:00:04.000
+Re-evaluate.
+Still 4/4. Add one case.
+
+00:00:04.000 --> 00:00:06.000
+4/5 correct.
+[−2, −3]    +1 → −1
+
+00:00:06.000 --> 00:00:08.000
+Replay it.
+trust demo --fifth-case

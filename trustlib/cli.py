@@ -650,7 +650,8 @@ def build_parser() -> argparse.ArgumentParser:
     replay = subparsers.add_parser("demo", help="replay a model change in a temporary offline project")
     replay.add_argument("--fifth-case", action="store_true", help="extend the evaluation with a boundary case")
     replay.add_argument("--json", action="store_true", help="print a machine-readable replay")
-    subparsers.add_parser("quickstart", help="create a working classifier example in an empty directory")
+    starter = subparsers.add_parser("quickstart", help="create a working classifier example in an empty directory")
+    starter.add_argument("--full", action="store_true", help="include a reviewed dataset, inventory and offline profile")
     init = subparsers.add_parser("init", help="initialize T.R.U.S.T. in this repository")
     init.add_argument("--minimal", action="store_true", help="start with file fingerprints and tests only")
     privacy = subparsers.add_parser("privacy", help="scan metadata, selected files or staged blobs without printing values")
@@ -661,6 +662,7 @@ def build_parser() -> argparse.ArgumentParser:
     ingest = subparsers.add_parser("import", help="summarize an external result without certifying its provenance")
     ingest.add_argument("provider", choices=("promptfoo", "deepeval"))
     ingest.add_argument("file", type=Path)
+    ingest.add_argument("--strict", action="store_true", help="reject ambiguous exports and unknown result shapes")
     tracking = subparsers.add_parser("track", help="pin a file and passing tests without asserting controls")
     tracking.add_argument("path")
     tracking.add_argument("--tests", action="append", metavar="FILE")
@@ -873,14 +875,14 @@ def _dispatch(args) -> int:
         return explain(root, args.path)
     if args.command == "import":
         from .imports import import_results
-        print(json.dumps(import_results(args.provider, root / args.file), indent=2))
+        print(json.dumps(import_results(args.provider, root / args.file, strict=args.strict), indent=2))
         return 0
     if args.command == "demo":
         from .demo import demonstrate
         return demonstrate(fifth=args.fifth_case, machine=args.json)
     if args.command == "quickstart":
         from .demo import quickstart
-        return quickstart(root)
+        return quickstart(root, full=args.full)
     if args.command == "init":
         code = _init_project(root, minimal=args.minimal)
         if not code and args.minimal and not (root / TRACK).exists():

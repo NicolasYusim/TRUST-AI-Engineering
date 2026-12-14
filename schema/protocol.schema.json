@@ -44,6 +44,7 @@
           "average": {"enum": ["binary", "micro", "macro", "weighted"]},
           "positive_label": {"type": "string", "minLength": 1},
           "zero_division": {"enum": [0, 1, "error"]},
+          "min_support": {"type": "integer", "minimum": 1},
           "scorer": {"enum": ["accuracy", "exact_match", "unsafe_route_rate", "review_rate", "precision", "recall", "f1", "f1_score", "producer"]}
         }
       }

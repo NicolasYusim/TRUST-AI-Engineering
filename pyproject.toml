@@ -53,6 +53,8 @@ version = {attr = "trustlib.__version__"}
   "case-studies/external/micrograd/trust.yaml"
 ]
 "share/trust-ai-engineering/case-studies/external/micrograd/overlay" = [
+  "case-studies/external/micrograd/overlay/evaluate_run.py",
+  "case-studies/external/micrograd/overlay/run-protocol.json",
   "case-studies/external/micrograd/overlay/evaluation.py",
   "case-studies/external/micrograd/overlay/cases.json",
   "case-studies/external/micrograd/overlay/model.json"

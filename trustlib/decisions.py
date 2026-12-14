@@ -8,9 +8,13 @@ UNITS = {**dict.fromkeys(RATIOS, "ratio"), "tokens": "tokens", "input_tokens": "
          "output_tokens": "tokens", "latency_ms": "ms", "cost_usd": "usd"}
 
 
+def metric_name(key):
+    return key.lower().removeprefix("metrics.")
+
+
 def metric_error(key, value):
     # Only reserved names carry an implicit unit. Custom names retain their declared unit.
-    name = key.removeprefix("metrics.")
+    name = metric_name(key)
     return unit_error(value, UNITS.get(name.lower(), ""))
 
 

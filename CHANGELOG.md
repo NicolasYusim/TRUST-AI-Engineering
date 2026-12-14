@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.3.2] - 2026-12-14
+
+- Reject incompatible case scorers for measured quantities before production and when verifying records. Report per-class confusion counts and undefined denominators. Set an optional `min_support` to block underrepresented classes.
+- Add `trust quickstart --full`, strict export checks, additional private endpoint detection and isolated diagnostics for damaged published records.
+- Replay the fifth case with an automatic 3D scene, accessible static views, five captioned films and the actual decision lines. Share the same guides across Pages and the Wiki.
+- Valid manifests, existing CLI commands, historical results and SQLite stores retain their existing formats. Correct invalid measurement gates before creating fresh records.
+
 ## [0.3.1] - 2026-12-14
 
 Change a model, check its old report, then supply a case that distinguishes the two versions. Try `trust demo --fifth-case`. Use `trust quickstart` in an empty directory to inspect a working single-component project.

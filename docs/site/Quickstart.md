@@ -43,3 +43,5 @@ trust check
 ```
 
 Review and commit the tracking record. Use `trust track model.json --refresh` after you accept a change. File tracking alone makes no accuracy claim. For evidence and thresholds, start with a reviewed manifest. See the [CLI reference](CLI.md).
+
+For a reviewed dataset, an inventory and an offline run profile in a new directory, follow [the full quickstart](Full.md).

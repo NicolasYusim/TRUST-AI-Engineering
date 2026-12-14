@@ -23,6 +23,12 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install "pytest>=7" "jsonschema>=4.18"
       - run: python .github/check_schemas.py
+      - run: python .github/check_media.py
+      - name: Validate release documentation and Wiki links
+        run: |
+          mkdir "$RUNNER_TEMP/wiki"
+          python .github/wiki.py "$RUNNER_TEMP/wiki"
+          python .github/wiki.py --check "$RUNNER_TEMP/wiki"
       - run: python case-studies/stratified/replay.py --check
       - name: Check declarations, portable metadata and offline test collection
         run: |

@@ -1,15 +1,15 @@
-# T.R.U.S.T. 0.3.1
+# T.R.U.S.T. 0.3.2
 
-## The fifth case
+## Check the units before trusting the result
 
-Change a model, check its old report, then supply a case that distinguishes the two versions. Try `trust demo --fifth-case`. Use `trust quickstart` in an empty directory to inspect a working single-component project.
+A classification score could previously be accepted as latency or cost under a mismatched gate. Preflight and verification now reject those combinations. Review [metric support](Metrics.md), classification counts and warnings about producer results.
 
-## Verification and privacy
+## Reproduce a complete evaluation
 
-- Recompute precision, recall and F1 with explicit averaging and undefined-value rules. Reject incompatible standard scorer names.
-- Validate external result fields, explain profile inputs and preserve the identity of a stale record in failed decisions.
-- Pin pytest parameters in public drafts. Scan staged text for additional credentials and distinguish skipped files.
-- Check the committed inventory when required. Reuse file hashes within a verification phase and read files again after execution.
-- Set per-command timeouts and choose the run source in the GitHub Action.
+Start with [the offline project](Full.md). A damaged archive now produces an incomplete-analysis warning in `trust explain`. Required runs still fail verification when invalid. Use `trust import --strict` for additional checks on external exports.
 
-[Previous versions](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.1/CHANGELOG.md) · [Upgrade notes](Privacy.md)
+## Explore the fifth case
+
+Follow the [two decision lines](Boundary.md) or [watch the films](Media.md). The browser follows the same four recorded verdicts as the Python CLI.
+
+[Previous versions](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.2/CHANGELOG.md) · [Upgrade notes](Privacy.md)

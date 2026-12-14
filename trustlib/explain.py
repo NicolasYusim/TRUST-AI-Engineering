@@ -8,22 +8,32 @@ from .tracking import TRACK, load_tracks
 from .runs import RUN_SOURCE, RUN_ID, read_run
 
 
-def _profiles(root, path, manifest, name):
-    profiles = manifest["evaluation"].get("generation", {}).get("profiles", {})
-    if not profiles:
-        return
+def _archive_index(root):
+    """Read each published record once. This diagnostic never certifies runs."""
     archived = {}
+    incomplete = 0
     token = RUN_SOURCE.set("published")
     try:
         for file in sorted((root / "case-studies/runs").glob("*.json")):
             if not RUN_ID.fullmatch(file.stem):
                 continue
-            record = read_run(root, file.stem)
-            spec = record["spec"]
-            if spec["manifest"] == path.relative_to(root).as_posix():
-                archived.setdefault(spec["profile_name"], []).append((file, spec["subject_inputs"]))
+            try:
+                spec = read_run(root, file.stem)["spec"]
+                inputs = spec["subject_inputs"]
+                if not isinstance(inputs, dict):
+                    raise ValueError("invalid inputs")
+                archived.setdefault(spec["manifest"], {}).setdefault(spec["profile_name"], []).append((file, inputs))
+            except (ValueError, OSError, TypeError, KeyError, RecursionError):
+                incomplete += 1
     finally:
         RUN_SOURCE.reset(token)
+    if incomplete:
+        emit(f"Warning: incomplete archive. Could not read {incomplete} published run(s). Verify required runs separately.")
+    return archived
+
+
+def _profiles(root, manifest, name, archived):
+    profiles = manifest["evaluation"].get("generation", {}).get("profiles", {})
     for profile, config in profiles.items():
         protocol_file, error = repository_file(root, config["protocol"])
         data = {} if error else load_json_yaml(protocol_file, root)
@@ -51,6 +61,7 @@ def explain(root, name):
             if name in item["inputs"]:
                 uses.append((target, TRACK, "tracked inputs", item["inputs"][name],
                              f"Review and run trust track {target} --refresh."))
+    index = _archive_index(root)
     for path in manifest_paths(root):
         manifest = load_json_yaml(path, root)
         _saved_suite(path, root, manifest)
@@ -59,7 +70,7 @@ def explain(root, name):
                   if k in ("code", "dependencies", "tests")}
         fields["evaluation.suite.path"] = [suite["path"]]
         fields["evaluation.slices"] = [s["cohort"]["path"] for s in manifest["evaluation"]["slices"] if "cohort" in s]
-        uses.extend(_profiles(root, path, manifest, name))
+        uses.extend(_profiles(root, manifest, name, index.get(path.relative_to(root).as_posix(), {})))
         match = [key for key, values in fields.items() if name in values]
         if not match:
             continue

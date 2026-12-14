@@ -28,10 +28,36 @@ def _rows(provider, raw):
     return None
 
 
-def import_results(provider, path):
+def _strict_row(provider, item, number):
+    def reject():
+        raise ValueError(f"unsupported or ambiguous {provider} result at row {number}")
+
+    if "success" in item and type(item["success"]) is not bool:
+        reject()
+    if provider == "promptfoo":
+        grade = item.get("gradingResult")
+        if ("gradingResult" in item and (not isinstance(grade, dict) or type(grade.get("pass")) is not bool)
+                or item.keys() & {"grading_result", "metrics", "metricsData", "metrics_data", "pass", "passed"}):
+            reject()
+    elif item.keys() & {"metrics", "gradingResult", "pass", "passed", "metricData", "metric_results"}:
+        reject()
+    if item.get("error") and item.get("success") is True:
+        reject()
+
+
+def import_results(provider, path, *, strict=False):
     try:
         raw = path.read_bytes()
         rows = _rows(provider, raw)
+        if strict:
+            try:
+                obj = strict_json(raw.decode("utf-8-sig"))
+            except ValueError:
+                obj = None  # Promptfoo JSONL is checked row by row.
+            if isinstance(obj, dict):
+                populations = obj.keys() & {"results", "testCases", "test_cases", "test_results"}
+                if len(populations) > 1 or (populations and "success" in obj):
+                    raise ValueError("mixed results")
     except (UnicodeError, ValueError, RecursionError, OSError):
         raise ValueError("cannot read the export as strict JSON") from None
     if not isinstance(rows, list) or not rows:
@@ -40,6 +66,8 @@ def import_results(provider, path):
     for index, item in enumerate(rows):
         if not isinstance(item, dict):
             raise ValueError(f"invalid case at row {index + 1}")
+        if strict:
+            _strict_row(provider, item, index + 1)
         success = item.get("success")
         if provider == "promptfoo":
             grade = item.get("gradingResult")

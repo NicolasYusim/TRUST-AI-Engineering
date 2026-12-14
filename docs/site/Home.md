@@ -15,6 +15,13 @@ uvx --from trust-ai-engineering trust demo --fifth-case
 - [Experiments](Experiments.md) explains which conclusions are supported by the synthetic fixtures.
 - [Privacy and upgrades](Privacy.md) covers test IDs, old evidence and SQLite.
 - [Media resources](Media.md) contains the trailer, artwork and brand guide.
-- [Release notes](Changes.md) lists what changed in 0.3.1.
+- [Release notes](Changes.md) lists what changed in 0.3.2.
 
-For a complete example, open the [component contract](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.1/components/support-ticket-triage/trust.yaml) alongside its [verification guide](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.1/docs/verification.md).
+For a complete example, open the [component contract](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.2/components/support-ticket-triage/trust.yaml) alongside its [verification guide](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.2/docs/verification.md).
+
+## Go further
+
+- [Run an offline profile](Full.md)
+- [Read the decision lines](Boundary.md)
+- [Choose metrics and handle empty classes](Metrics.md)
+- [Troubleshoot a failed check](Troubleshooting.md)

@@ -1,0 +1,33 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.000
+Would you merge?
+4/4 correct    2/2 tests
+
+00:00:03.000 --> 00:00:06.500
+Check the hashes.
+Saved   a7a1f1ee6223
+File    a328ba62633c
+
+00:00:06.500 --> 00:00:09.500
+Re-evaluated.
+4/4 correct    2/2 tests
+The report matches the file.
+
+00:00:09.500 --> 00:00:11.500
+Still 100%.
+What if the dataset missed a case?
+
+00:00:11.500 --> 00:00:15.500
+One more input.
+[−2, −3]    +1 → −1
+Expected positive. Got negative.
+
+00:00:15.500 --> 00:00:17.500
+4/5 correct.
+One required test failed.
+
+00:00:17.500 --> 00:00:21.000
+Try it offline.
+uvx --from trust-ai-engineering
+trust demo --fifth-case

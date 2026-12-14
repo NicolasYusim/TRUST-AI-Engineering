@@ -1,14 +1,14 @@
-# T.R.U.S.T. · Your tests passed. Your model changed.
+# T.R.U.S.T. · Your tests passed. Was this the model you evaluated?
 
-[![The fifth case. Four predictions stay correct after a model change. The old report fails verification. An extra input exposes a regression.](assets/demo.gif)](https://nicolasyusim.github.io/TRUST-AI-Engineering/#fifth)
-
-**Catch stale AI evaluations before you merge.** T.R.U.S.T. is a Python CLI that compares saved results with the code, prompts and model files in your checkout. It runs the tests you require and checks their individual outcomes.
+Catch stale AI evaluations before you merge. T.R.U.S.T. checks the files behind a saved result, runs the required tests and applies your thresholds in CI.
 
 ```sh
 uvx --from trust-ai-engineering trust demo --fifth-case
 ```
 
-[Try it in the browser](https://nicolasyusim.github.io/TRUST-AI-Engineering/) · [Watch the 24-second film](https://github.com/NicolasYusim/TRUST-AI-Engineering/releases/download/v0.3.1/trust-0.3.1.mp4) · [Docs](https://nicolasyusim.github.io/TRUST-AI-Engineering/docs/) · [Wiki](https://github.com/NicolasYusim/TRUST-AI-Engineering/wiki) · [Media](https://nicolasyusim.github.io/TRUST-AI-Engineering/media/)
+[![Four correct predictions, two passing tests and a report for a different model. Replay the fifth case.](assets/fifth-case.webp)](https://nicolasyusim.github.io/TRUST-AI-Engineering/#fifth)
+
+[Try it in the browser](https://nicolasyusim.github.io/TRUST-AI-Engineering/) · [Watch the 25-second film](https://nicolasyusim.github.io/TRUST-AI-Engineering/media/#trailer) · [Docs](https://nicolasyusim.github.io/TRUST-AI-Engineering/docs/) · [Wiki](https://github.com/NicolasYusim/TRUST-AI-Engineering/wiki) · [Media](https://nicolasyusim.github.io/TRUST-AI-Engineering/media/)
 
 ## A passing score can still fail the check
 
@@ -32,6 +32,8 @@ pipx install trust-ai-engineering
 trust quickstart
 trust check
 ```
+
+For an offline profile and inventory, use [`trust quickstart --full`](docs/site/Full.md) in a fresh directory. [Watch the short replay](assets/demo.gif).
 
 Edit `model.json` and repeat the check. Run `trust explain model.json` to compare fingerprints. The original `trust demo` still reproduces the three-step weight change. Our separate [micrograd experiment](case-studies/external/micrograd/README.md) uses synthetic fixtures and has no affiliation with the upstream project.
 
@@ -58,7 +60,7 @@ Use `trust init` and `trust add src/agent.py --runner pytest --public` to start 
 ## Check a pull request
 
 ```yaml
-- uses: NicolasYusim/TRUST-AI-Engineering@v0.3.1
+- uses: NicolasYusim/TRUST-AI-Engineering@v0.3.2
   with:
     public: 'true'
     sarif: 'true'

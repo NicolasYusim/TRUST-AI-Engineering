@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MotionConfig, motion, useReducedMotion } from 'motion/react'
 import { clsx } from 'clsx'
@@ -12,7 +12,7 @@ import tickets from '../case-studies/stratified/summary.json'
 
 const cn = (...args) => twMerge(clsx(args))
 const repo = 'https://github.com/NicolasYusim/TRUST-AI-Engineering'
-const source = repo+'/tree/v0.3.1/'
+const source = repo+'/tree/v0.3.2/'
 const command = 'uvx --from trust-ai-engineering trust demo'
 const fifth = command+' --fifth-case'
 const labels = ['Original', 'Double the weights', 'Re-evaluate']
@@ -45,7 +45,7 @@ function Experiment({num,title,href,desc,cmd,children}) {
 }
 function Catalogue() {
   return <section id="experiments">
-    <div className="label">02 / Reproducible experiments</div>
+    <div className="label">Field notes  /  Six reproducible experiments</div>
     <h2>What does a passing score tell you?</h2>
     <div className="shelf">
     <Experiment num="A / micrograd" title="One model file changed" href="case-studies/external/micrograd"
@@ -63,7 +63,7 @@ function Catalogue() {
       desc="GPT-6.2 Sol and Astra agreed on every synthetic ticket. Sixteen cases give too little evidence to choose a production model. Replay the saved predictions offline." cmd={compare}>
       <div className="strip grid grid-cols-2">{['Sol','Astra'].map(t=><div key={t}>{t}<strong>16/16 correct</strong>0/5 unsafe routes</div>)}</div>
     </Experiment>
-    <Experiment num="D / Boundary case" title="What four tests missed" href="docs/fifth-case.md"
+    <Experiment num="D / Boundary case" title="What four cases missed" href="docs/fifth-case.md"
       desc="An extra input exposes a changed decision. We supply the case and evaluate all five." cmd={fifth}/>
     <Experiment num="E / Agent actions" title="Revoke a permit" href="docs/ticket-runtime.md"
       desc="See how an SQLite controller handles a revoked action and a lost response on a synthetic ticket."
@@ -97,8 +97,8 @@ function Demo({step,setStep,format,setFormat}) {
   const {model,saved,rows,stale,correct}=state(step,format)
   const reduced=useReducedMotion()
   return <section id="demo">
-    <div className="label">01 / Interactive replay</div>
-    <h2>Four predictions. Two passing tests.</h2>
+    <div className="label">Separate experiment  /  File identity</div>
+    <h2>Same labels, different bytes.</h2>
     <div className="steps flex flex-wrap">
       {labels.map((label,j)=><button key={j} onClick={()=>setStep(j)} aria-pressed={j===step}>
         0{j+1}  {j===1 && format?'Reformat JSON':label}</button>)}
@@ -128,64 +128,151 @@ function Demo({step,setStep,format,setFormat}) {
     <p className="note">The browser calculates scores from the four fixtures and compares file hashes. Test counts come from the Python demo. Run the CLI to execute the tests locally.</p>
   </section>
 }
-const action=['Change the model','Re-evaluate','Add the fifth case','Replay']
-const status=['Evidence matches','Changed inputs: model.json','Evidence matches','Accuracy below 100%']
-const message=[
-  'The original classifier has four correct predictions. Change its weights and bias.',
-  'Both tests still pass. The saved report belongs to the previous model.',
-  'The new report matches. Could a missing test still change your verdict?',
-  'We added [−2, −3]. The model predicts negative. The expected label is positive.'
+const chapters=[
+  ['fifth','Original','Your tests passed.','Was this the model you evaluated?', 'Change the model'],
+  ['changed','New model','Same four answers.','The old report no longer matches.', 'Re-evaluate'],
+  ['evaluated','New report','Back to 100%.','Could one more case change the verdict?', 'Add the fifth case'],
+  ['boundary','Fifth case','4/5 correct.','One input changed the verdict.', 'Try it locally'],
+  ['start','Run locally','Your turn.','Replay the experiment in your terminal.', 'Replay']
 ]
+const status=['✓ PASS · Evidence matches','× FAIL · Changed inputs: model.json',
+  '✓ PASS · Evidence matches','× FAIL · Accuracy below 100%']
+const message=[
+  'T.R.U.S.T. checks saved AI evaluations against your model, prompts and tests in CI.',
+  'We changed the weights and bias. Both tests pass, but the saved report belongs to the old file.',
+  'We evaluated the new model on the same four inputs. The missing example is still missing.',
+  'We supplied [−2, −3]. The score flipped from +1 to −1. We expected positive.',
+  'The Python demo runs offline after download. No model account or API key needed.'
+]
+function Film({onOpen}){
+  const dialog=useRef(null),player=useRef(null)
+  function open(){
+    dialog.current.showModal()
+    onOpen(true)
+    player.current.play().catch(()=>{})
+  }
+  return <>
+    <button className="watch" onClick={open}><span aria-hidden="true">▷</span> Watch 25s</button>
+    <dialog aria-label="The fifth case — trailer" ref={dialog} onCancel={()=>player.current.pause()} onClose={()=>{player.current.pause();onOpen(false)}}>
+      <div className="flex justify-between items-center"><strong>The fifth case</strong>
+        <button autoFocus onClick={()=>dialog.current.close()}>Close ×</button></div>
+      <video ref={player} controls playsInline preload="none" poster="./films/trailer.jpg">
+        <source src="./films/trailer.mp4" type="video/mp4"/>
+        <source src="./films/trailer.webm" type="video/webm"/>
+        <track kind="captions" srcLang="en" label="English" src="./films/trailer.vtt"/>
+      </video>
+      <a href="./media/#trailer">Transcript and downloads →</a>
+    </dialog>
+  </>
+}
 
-function Experience() {
-  const [step,choose]=useState(0)
-  const [classic,change]=useState(0), [format,setFormat]=useState(false)
+function Story(){
+  const initial=Math.max(0,chapters.findIndex(([id])=>id===location.hash.slice(1)))
+  const [step,choose]=useState(initial),[paused,pause]=useState(false),[watching,watch]=useState(false)
+  const reduced=useReducedMotion(), [id,title,heading,line,action]=chapters[step]
   const state=replay[step]
   useEffect(()=>{
-    const visit=()=>document.getElementById(location.hash.slice(1))?.scrollIntoView()
+    let observer
+    function observe(){
+      observer?.disconnect()
+      if(innerHeight<=500)return
+      const edge=Math.round(innerHeight*.46)
+      const cues=Array.from(document.querySelectorAll('.cue'))
+      observer=new IntersectionObserver(()=>{
+        // Ignore delayed callbacks from a previous chapter after rapid navigation.
+        const mid=innerHeight/2
+        const index=cues.findIndex(node=>{
+          const box=node.getBoundingClientRect()
+          return box.top<=mid&&box.bottom>mid
+        })
+        if(index>=0)choose(index)
+      },{rootMargin:'-'+edge+'px 0px -'+edge+'px 0px'})
+      cues.forEach(node=>observer.observe(node))
+    }
+    observe()
+    window.addEventListener('resize',observe)
+    return ()=>{observer?.disconnect();window.removeEventListener('resize',observe)}
+  },[])
+  function go(i){
+    const name=chapters[i][0]
+    history.pushState(null,'','#'+name)
+    document.getElementById(name).scrollIntoView({behavior:'instant'})
+    choose(i)
+  }
+  return <section className="story" aria-label="The fifth case">
+    <div className="cues" aria-hidden="true">{chapters.map(([name],i)=>
+      <div key={name} className="cue" id={name} data-index={i}/>)}</div>
+    <div className={'stage scene-'+step}>
+      <div className="intro" key={id}>
+        <div className="chapter label">T.R.U.S.T. <span>/</span> 0{step+1}　{title}</div>
+        <h1>{heading}<br/><em>{line}</em></h1>
+        <p>{message[step]}</p>
+      </div>
+      <div className="theatre">
+        <svg className="field" viewBox="0 0 1440 400" preserveAspectRatio="none" aria-hidden="true">
+          {Array.from({length:36},(_,i)=><path key={i} opacity={.15+i/94}
+            d={'M-60 '+(20+i*9)+' C260 '+(380-i*7)+' 390 '+(60+i*7)+' 720 200 S1180 '+(20+i*7)+' 1500 '+(370-i*9)}/>)}
+        </svg>
+        {state?<Stack step={step} paused={paused||watching}/>:<img className="seal" src="./mark.svg" alt="T.R.U.S.T."/>}
+        {state&&<>
+          <div className="instrument left"><span>{step===3?'Original score':'Predictions'}</span>
+            <b>{step===3?'+1':state.correct+'/'+state.total}</b>
+            <small>{step===3?'x − y':'Saved · '+state.bound_sha256.slice(0,10)}</small></div>
+          <div className="instrument right"><span>{step===3?'New score':'Unit tests'}</span>
+            <b>{step===3?'−1':state.passed+'/'+state.required}</b>
+            <small>{step===3?'3x − 2y − 1':'File · '+state.sha256.slice(0,10)}</small></div>
+        </>}
+      </div>
+      <div className="panel">
+        <div role="status" aria-atomic="true" className={'trace '+(state?.decision||'ready')}>
+          {state?<><strong>{status[step]}</strong>
+            <span>{state.correct}/{state.total} correct　{state.passed}/{state.required} tests</span></>:
+            <a href="./docs/quickstart/">Build your first project →</a>}
+        </div>
+        <div className="actions">
+          <button className="primary" onClick={()=>go((step+1)%chapters.length)}>{action} <span aria-hidden="true">→</span></button>
+          <Film onOpen={watch}/>
+        </div>
+        <Copy text={fifth}/>
+        <div className="rail">
+          <div role="group" aria-label="Choose a chapter">{chapters.map(([name,label],i)=>
+            <button key={name} aria-label={label} aria-pressed={step===i} onClick={()=>go(i)}>0{i+1}</button>)}</div>
+          {!reduced&&!navigator.connection?.saveData&&state&&
+            <button className="pause" onClick={()=>pause(!paused)}>{paused?'Play':'Pause'}</button>}
+        </div>
+        {state?<details key={step}><summary>Inspect model.json and the verdict</summary>
+          <pre>{JSON.stringify(state.model)}<br/>File　 {state.sha256.slice(0,12)}<br/>Report {state.bound_sha256.slice(0,12)}</pre>
+          <p>Recorded by the Python demo. We supplied the fifth input. A matching hash cannot reveal an omitted case.</p>
+          <a href="./docs/fifth-case/">See the decision lines →</a>
+        </details>:<a href="#experiments">Explore six experiments ↓</a>}
+      </div>
+    </div>
+  </section>
+}
+
+function Experience() {
+  const [classic,change]=useState(0), [format,setFormat]=useState(false)
+  useEffect(()=>{
+    const visit=()=>document.getElementById(location.hash.slice(1))?.scrollIntoView({behavior:'instant'})
     let ready=true
-    document.fonts.ready.then(()=>{if(ready)requestAnimationFrame(visit)})
-    window.addEventListener('hashchange',visit)
-    return ()=>{ready=false;window.removeEventListener('hashchange',visit)}
+    document.fonts.ready.then(()=>{if(ready&&location.hash)requestAnimationFrame(visit)})
+    window.addEventListener('popstate',visit)
+    return ()=>{ready=false;window.removeEventListener('popstate',visit)}
   },[])
   return <>
-    <a className="skip" href="#fifth">Skip to experiment</a>
-    <header className="flex justify-between items-center"><Brand/>
+    <a className="skip" href="#experiments">Skip the replay</a>
+    <header className="mast flex justify-between items-center"><a href="#fifth"><Brand/></a>
       <nav className="flex items-center"><a href="#experiments">Experiments</a><a href="./docs/">Docs</a>
         <a href="./media/">Media</a><a href={repo}>GitHub ↗</a></nav>
     </header>
     <main>
-      <section className="hero" id="fifth">
-        <div className="intro">
-          <div className="label">T.R.U.S.T. 0.3.1　 /　 The fifth case</div>
-          <h1>Your tests passed.<br/><em>Your model changed.</em></h1>
-          <p>Catch stale AI evaluations before you merge. Check models, prompts and required tests in CI.</p>
-        </div>
-        <Stack step={step}/>
-        <div className="panel">
-          <div role="status" aria-atomic="true" className={'trace '+state.decision}>
-            <strong>{state.decision==='passed'?'✓ PASS':'× FAIL'}　{status[step]}</strong>
-            <div>{state.correct}/{state.total} correct　 {state.passed}/{state.required} tests　 {step===3?'80%':'100%'}</div>
-            <p>{message[step]}</p>
-          </div>
-          <div className="flex items-center gap-4">
-            <button className="primary" onClick={()=>choose((step+1)%4)}>{action[step]} <span aria-hidden="true">→</span></button>
-            <a href={repo+'/releases/download/v0.3.1/trust-0.3.1.mp4'}>Watch 24s ↗</a>
-          </div>
-          <Copy text={fifth}/>
-          <details><summary>Inspect model.json and the recorded verdict</summary>
-            <pre>{JSON.stringify(state.model)}<br/>File　 {state.sha256.slice(0,12)}<br/>Report {state.bound_sha256.slice(0,12)}</pre>
-            <p>Recorded by the Python demo. We chose the fifth input to test a boundary. A matching file hash cannot reveal an omitted test.</p>
-            <a href="./docs/quickstart/">Run this locally →</a>
-          </details>
-        </div>
-      </section>
-      <Demo step={classic} setStep={change} format={format} setFormat={setFormat}/>
+      <Story/>
       <Catalogue/>
+      <Demo step={classic} setStep={change} format={format} setFormat={setFormat}/>
       <section className="outro">
-        <div className="label">03 / Start with one file</div><h2>What changed since your last run?</h2>
+        <div className="label">In your repository</div><h2>Start with one file.</h2>
         <p>Pin a model and its passing tests, then check them on each pull request.</p>
-        <Copy text={'trust init --minimal\ntrust track model.json --tests tests/test_model.py\ntrust check'}/>
+        <Copy text={'trust init --minimal\\ntrust track model.json --tests tests/test_model.py\\ntrust check'}/>
         <a href="./docs/github-actions/">GitHub Actions →</a>　<a href="./docs/integrations/">Integrations →</a>
       </section>
     </main>

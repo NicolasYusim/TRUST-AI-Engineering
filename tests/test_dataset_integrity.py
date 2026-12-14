@@ -32,6 +32,27 @@ class DatasetTests(EvaluationProject):
         self.profiles(f"print({json.dumps(evidence)!r})", self.protocol)
         return generate(self.root, self.contract)
 
+    def test_incompatible_measurement_rejected_before_production(self):
+        for key in ("metrics.latency_ms", "metrics.cost_usd"):
+            self.protocol["gates"] = {key: dict(scorer="accuracy", comparator="<=", threshold=.5)}
+            with self.assertRaisesRegex(ValueError, "incompatible scorer"):
+                self.evaluate([dict(row, predicted="b" if row["expected"] == "a" else "a")
+                               for row in self.rows], {key: 0})
+        self.assertFalse((self.root / ".trust/runs").exists())
+
+    def test_reviewed_support_and_public_labels(self):
+        self.gate.update(scorer="f1", average="binary", zero_division=0, positive_label="b", min_support=3)
+        with self.assertRaisesRegex(ValueError, "min_support"):
+            self.evaluate(self.rows)
+        self.gate["min_support"] = 2
+        record = self.evaluate(self.rows)
+        report = self.check(0, "--require-run", "agent:local=" + record["run_id"], "--public",
+                            "--require-dataset", "--require-independent-scoring")
+        gate = report["required_runs"][0]["gates"]["metrics.hit_rate"]
+        self.assertEqual(2, gate["classes"][0]["tp"])
+        self.assertEqual("redacted", gate["classes"][0]["label"])
+        self.assertEqual("redacted", gate["positive_label"])
+
     def test_coverage_required_by_cli_and_runtime(self):
         record = self.evaluate(self.rows[:1])
         self.assertEqual("failed", record["status"])

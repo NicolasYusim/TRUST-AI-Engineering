@@ -6,7 +6,7 @@ import operator
 import re
 from pathlib import Path
 
-from .decisions import metric_error, unit_error
+from .decisions import RATIOS, UNITS, metric_error, metric_name, unit_error
 from .datasets import coverage, memberships, population, slice_bindings
 from .policy import installed_specs_root
 from .schema import load_json_yaml, repository_file, validate_schema
@@ -20,13 +20,27 @@ DEFAULTS = {"metrics." + name: name for name in SCORERS}
 # Preserve producer semantics for historic gates with no explicit scorer.
 CLASSIFICATION = {"precision", "recall", "f1", "f1_score"}
 SCORERS.update(CLASSIFICATION)
-OPTIONS = {"average", "positive_label", "zero_division"}
+OPTIONS = {"average", "positive_label", "zero_division", "min_support"}
+MEASURED = (set(UNITS.values()) - {"ratio"}) | {
+    "milliseconds", "seconds", "attempts", "effects", "days", "reference_tokens", "usd/month", "percent"
+}
+
+
+def check_unit(key, gate, declared=None):
+    name = metric_name(key)
+    scorer = gate.get("scorer", DEFAULTS.get(key, "producer"))
+    if scorer == "producer":
+        return
+    unit = UNITS.get(name)
+    if scorer not in SCORERS or (unit and unit != "ratio") or (declared or "").strip().lower() in MEASURED:
+        raise ValueError(f"{key}: incompatible scorer {scorer}. A case score is a ratio, not a measurement.")
 
 
 def validate_scorer(key, gate, labels=None):
     scorer = gate.get("scorer", "producer")
-    expected = key.removeprefix("metrics.").lower()
-    if expected in CLASSIFICATION | set(DEFAULTS.values()) and scorer != "producer":
+    check_unit(key, gate)
+    expected = metric_name(key)
+    if expected in RATIOS and scorer != "producer":
         if not (scorer == expected or {expected, scorer} <= {"accuracy", "exact_match"}
                 or {expected, scorer} <= {"f1", "f1_score"}):
             raise ValueError(f"{key}: incompatible scorer. Use {expected} or rename the metric.")
@@ -34,9 +48,12 @@ def validate_scorer(key, gate, labels=None):
         if gate.keys() & OPTIONS:
             raise ValueError(f"{key}: classification settings require a classification scorer")
         return
+    minimum = gate.get("min_support", 1)
+    if type(minimum) not in (int, float) or minimum < 1 or minimum % 1:
+        raise ValueError(f"{key}: min_support must be a positive integer")
     average, zero = gate.get("average"), gate.get("zero_division")
     if average not in ("binary", "micro", "macro", "weighted") or not (
-            zero == "error" or type(zero) is int and zero in (0, 1)):
+            zero == "error" or type(zero) in (int, float) and zero in (0, 1)):
         raise ValueError(f"{key}: declare average and zero_division (0, 1 or error)")
     if average == "binary":
         label = gate.get("positive_label")
@@ -47,12 +64,34 @@ def validate_scorer(key, gate, labels=None):
         raise ValueError(f"{key}: positive_label is only valid for binary scoring")
 
 
-def classification(name, rows, options):
+def classification(name, rows, options, *, details=None, vocabulary=()):
     validate_scorer(name, dict(options, scorer=name))
     true = Counter(r["expected"] for r in rows)
     pred = Counter(r["predicted"] for r in rows)
     hits = Counter(r["expected"] for r in rows if r["expected"] == r["predicted"])
     labels = sorted(true.keys() | pred.keys())
+
+    average = options["average"]
+    if average == "binary":
+        focus = [options["positive_label"]]
+        if len(set(labels) | set(focus)) > 2:
+            raise ValueError("binary scorer encountered more than two labels")
+    else:
+        focus = sorted(set(labels) | set(vocabulary))
+    counts = []
+    for label in focus:
+        tp = hits[label]
+        fp, fn = pred[label] - tp, true[label] - tp
+        denominator = (pred[label] if name == "precision" else true[label] if name == "recall"
+                       else pred[label] + true[label])
+        counts.append(dict(label=label, support=true[label], denominator=denominator,
+                           tp=tp, fp=fp, fn=fn, tn=len(rows)-tp-fp-fn))
+    if details is not None:
+        details.update(options, classes=counts)
+        if any(not c["support"] or not c["denominator"] for c in counts):
+            details["warning"] = "A class has zero support or denominator. Review the class counts and zero_division."
+    if any(c["support"] < options.get("min_support", 0) for c in counts):
+        raise ValueError(f"{name}: class support below min_support")
 
     def value(label):
         numerator, denominator = hits[label], pred[label]
@@ -67,10 +106,7 @@ def classification(name, rows, options):
             raise ValueError(f"{name}: zero denominator")
         return options["zero_division"]
 
-    average = options["average"]
     if average == "binary":
-        if len(set(labels) | {options["positive_label"]}) > 2:
-            raise ValueError("binary scorer encountered more than two labels")
         return value(options["positive_label"])
     if average == "micro":
         return sum(hits.values()) / len(rows)
@@ -156,6 +192,8 @@ def profile_contract(root, evaluation, name):
     gates = gates_for(evaluation, protocol)
     for metric in [*evaluation["blocking_metrics"].values(), *evaluation["slices"]]:
         key = metric["result_key"]
+        if key in gates:
+            check_unit(key, gates[key], metric["unit"])
         if key in gates and (problem := unit_error(gates[key]["threshold"], metric["unit"])):
             raise ValueError(f"{key}: threshold {problem}")
     truth = population(root, protocol, dataset)
@@ -165,6 +203,12 @@ def profile_contract(root, evaluation, name):
         raise ValueError("review_label must be nonempty and trimmed")
     for key, gate in gates.items():
         scorer = gate.get("scorer", DEFAULTS.get(key))
+        if truth is not None and "min_support" in gate:
+            support = Counter(truth[i] for i in groups.get(key, truth))
+            required = ([gate["positive_label"]] if gate["average"] == "binary"
+                        else protocol.get("labels", support))
+            if any(support[label] < gate["min_support"] for label in required):
+                raise ValueError(f"{key}: dataset class support below min_support")
         if (scorer in ("review_rate", "unsafe_route_rate") or "review_label" in protocol):
             if "labels" in protocol and review not in protocol["labels"]:
                 raise ValueError("review_label outside protocol vocabulary")
@@ -203,7 +247,7 @@ def scorer_warnings(root, evaluation):
             if (bound and gate.get("scorer", DEFAULTS.get(key)) == "review_rate"
                     and "review_label" not in protocol and not any(truth[i] == "review" for i in groups.get(key, truth))):
                 yield f"{name}: {key}: {REVIEW_WARNING}"
-            if gate.get("scorer") == "producer" and key in DEFAULTS:
+            if gate.get("scorer") == "producer" and metric_name(key) in RATIOS:
                 yield f"{name}: {key} is producer-reported. Select a case scorer for independent verification."
             elif "scorer" not in gate and not (bound and key in DEFAULTS):
                 yield f"{name}: {key} needs an explicit scorer. Use producer for a custom aggregate."
@@ -217,7 +261,7 @@ def scorer_for(key, gate, evidence):
     return DEFAULTS.get(key, "producer") if "cases" in evidence else "producer"
 
 
-def score(name, evidence, review_label="review", **options):
+def score(name, evidence, review_label="review", *, _details=None, _vocabulary=(), **options):
     rows = evidence.get("cases")
     if not isinstance(rows, list) or not rows or not all(
         isinstance(row, dict) and all(isinstance(row.get(k), str) for k in ("id", "expected", "predicted"))
@@ -225,7 +269,7 @@ def score(name, evidence, review_label="review", **options):
     ) or len({r["id"] for r in rows}) != len(rows):
         raise ValueError(f"{name} requires nonempty cases with unique IDs and string labels")
     if name in CLASSIFICATION:
-        return classification(name, rows, options)
+        return classification(name, rows, options, details=_details, vocabulary=_vocabulary)
     if name in ("accuracy", "exact_match"):
         return sum(r["expected"] == r["predicted"] for r in rows) / len(rows)
     if name == "review_rate":
@@ -257,6 +301,7 @@ def assessment(root, spec, evidence):
         for metric in [*current["blocking_metrics"].values(), *current["slices"]]:
             key = metric["result_key"]
             if key in spec["gates"] and key in evidence["values"]:
+                check_unit(key, spec["gates"][key], metric["unit"])
                 if problem := unit_error(evidence["values"][key], metric["unit"]):
                     raise ValueError(f"{key}: observation {problem}")
     results = {}
@@ -271,15 +316,20 @@ def assessment(root, spec, evidence):
         if scorer in SCORERS and not 0 <= reported <= 1:
             raise ValueError(f"{key}: score outside [0, 1]")
         actual = None
+        details = {}
         sample = evidence
         if not failures:
             if key in groups:
                 sample = {"cases": [row for row in evidence["cases"] if row["id"] in groups[key]]}
-            actual = reported if scorer == "producer" else score(
-                scorer, sample, review, **{k: gate[k] for k in OPTIONS if k in gate})
+            if scorer in CLASSIFICATION:
+                actual = score(scorer, sample, review, _details=details, _vocabulary=protocol.get("labels", ()),
+                               **{k: gate[k] for k in OPTIONS if k in gate})
+            else:
+                actual = reported if scorer == "producer" else score(scorer, sample, review)
         results[key] = dict(scorer=scorer, reported=reported, actual=actual,
                             comparator=gate["comparator"], threshold=gate["threshold"])
         result = results[key]
+        result.update(details)
         result["scope"] = "cohort" if key in bindings else "dataset" if truth else info["binding"]
         if "precision" in gate:
             result["precision"] = int(gate["precision"])
@@ -294,9 +344,9 @@ def assessment(root, spec, evidence):
             result.update(warning=REVIEW_WARNING, implicit_review_label=True)
         result["case_count"] = None
         if scorer == "producer":
-            if key in DEFAULTS:
+            if metric_name(key) in RATIOS:
                 result["warning"] = "Producer-reported aggregate without independent enforcement."
-                if not failures and sample.get("cases"):
+                if key in DEFAULTS and not failures and sample.get("cases"):
                     try:
                         computed = score(DEFAULTS[key], sample, review)
                     except ValueError:
@@ -315,5 +365,4 @@ def gate_results(spec, evidence, *, root=None):
     gates, _, problems = assessment(root, spec, evidence)
     if problems:
         raise ValueError(", ".join(problems))
-        validate_scorer(key, gate, protocol.get("labels"))
     return gates

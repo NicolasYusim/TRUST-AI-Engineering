@@ -7,10 +7,18 @@ import { preview } from 'vite'
 const require = createRequire(import.meta.url)
 const server = await preview({preview:{host:'127.0.0.1',port:4173,strictPort:true}})
 const url = 'http://127.0.0.1:4173/'
-const browser = process.env.WEBKIT ? await webkit.launch() : await chromium.launch({args:['--enable-unsafe-swiftshader']})
+const browser = process.env.WEBKIT ? await webkit.launch({executablePath:process.env.WEBKIT_PATH}) : await chromium.launch({args:['--enable-unsafe-swiftshader']})
 const scripts=readdirSync('dist/assets').filter(f=>f.endsWith('.js'))
 assert(scripts.reduce((n,f)=>n+statSync('dist/assets/'+f).size,0)<450000)
 assert(statSync('dist/state-1.webp').size<500000)
+// Playwright's automatic centering scroll can navigate to a different sticky chapter.
+// Hit the actual visible button without changing the user's scroll position.
+async function press(page, selector='.primary'){
+  const box=await page.locator(selector).boundingBox()
+  const x=box.x+box.width/2, y=box.y+box.height/2
+  assert.ok(await page.evaluate(([x,y,s])=>document.elementFromPoint(x,y)?.closest(s)!=null,[x,y,selector]),selector+' is obscured')
+  await page.mouse.click(x,y)
+}
 const capture = process.env.CAPTURE
 const shot = async (page,name) => {
   if (capture) await page.screenshot({path:capture+'/'+name+'.png'})
@@ -22,15 +30,38 @@ const audit = async page => {
   assert.deepEqual(findings,[])
 }
 try {
-  for (const width of [1440,980,390,320]) {
-    const page=await browser.newPage({viewport:{width,height:width===320?568:900},reducedMotion:width<500?'reduce':'no-preference'})
+  for (const width of [1440,980,821,820,390,320]) {
+    const page=await browser.newPage({viewport:{width,height:width===320?568:width<=821?800:900},reducedMotion:width<500?'reduce':'no-preference'})
     const errors=[]
     page.on('pageerror',err=>errors.push(err.message))
-    page.on('request',r=>{if(!r.url().startsWith(url))errors.push(r.url())})
+    page.on('request',r=>{if(new URL(r.url()).origin!==new URL(url).origin)errors.push(r.url())})
     await page.goto(url)
     await page.locator('figure').waitFor()
     await page.evaluate(()=>document.fonts.ready)
     await shot(page,'site'+width)
+    assert.equal(await page.getByRole('slider').count(),0)
+    if(width===1440&&process.env.LENS){
+      await page.waitForSelector('canvas[data-frame="2"]',{timeout:10000})
+      await page.getByRole('button',{name:'Pause'}).click()
+      const lens=page.locator('canvas')
+      await page.waitForTimeout(120)
+      assert.ok(await lens.evaluate(canvas=>{
+        const gl=canvas.getContext('webgl2'),viewport=gl.getParameter(gl.VIEWPORT)
+        return viewport[2]===canvas.width&&viewport[3]===canvas.height
+      }),'camera cropped after resizing')
+      const first=await lens.screenshot()
+      assert.ok(first.length>5000,'empty optical scene')
+      assert.deepEqual(await lens.screenshot(),first)
+      await page.getByRole('button',{name:'Play',exact:true}).click()
+      await page.waitForTimeout(360)
+      assert.notDeepEqual(await lens.screenshot(),first,'frozen scene')
+      await shot(page,'optics')
+    }
+    if(width<500){
+      assert.equal(await page.locator('canvas:visible').count(),0)
+      assert.equal(await page.locator('figure video').count(),0)
+      assert.equal(await page.locator('.mast nav a:visible').count(),4)
+    }
     await page.addScriptTag({path:require.resolve('axe-core/axe.min.js')})
     await audit(page)
     const viewport=page.viewportSize()
@@ -41,21 +72,23 @@ try {
     await page.keyboard.press('Enter')
     await page.locator('.trace.stale').waitFor()
     assert.match(await page.locator('.trace').innerText(),/Changed inputs: model.json/)
+    assert.equal(await page.locator('.stack img').getAttribute('src'),'./state-2.webp')
+    if(width===1440&&process.env.LENS)assert.equal(await page.locator('canvas').getAttribute('data-step'),'1')
     await shot(page,'stale'+width)
-    await page.locator('.primary').click()
-    await page.locator('.primary').click()
-    assert.match(await page.locator('.trace').innerText(),/4\/5 correct/)
+    await press(page)
+    await page.locator('.scene-2').waitFor({timeout:3500})
+    await press(page)
+    assert.match(await page.locator('.trace').textContent(),/4\/5 correct/)
     await audit(page)
-    await page.locator('.primary').click()
-    if(width<500)assert(await page.locator('video').evaluate(v=>v.paused))
-    if(width===1440&&process.env.LENS){
-      page.on('console',msg=>console.log(msg.text().slice(0,900)))
-      await page.getByText('View in 3D').click()
-      await page.evaluate(()=>window.scrollTo(0,0))
-      await page.waitForFunction(()=>document.querySelector('canvas')?.getContext('webgl2')?.getParameter(0x8B8D),null,{timeout:8000})
-      await shot(page,'optics')
-      assert.equal(await page.locator('canvas').count(),1)
-    }
+    await press(page)
+    assert.equal(await page.locator('.scene-4').count(),1)
+    await press(page)
+    await press(page,'.watch')
+    await page.locator('dialog[open]').waitFor()
+    await page.waitForFunction(()=>document.querySelector('dialog video').currentTime>0,null,{timeout:10000})
+    await page.keyboard.press('Escape')
+    await page.locator('dialog').waitFor({state:'hidden'})
+    await page.waitForFunction(()=>document.querySelector('dialog video').paused,null,{timeout:2000})
     for (const id of ['experiments','demo']){
       await page.goto(url+'?view='+id+'#'+id,{waitUntil:'networkidle'})
       await page.evaluate(()=>document.fonts.ready)
@@ -78,6 +111,33 @@ try {
     await page.close()
     console.log('Replay, keyboard, layout and axe checks passed at',width)
   }
+  const fallback=await browser.newPage({viewport:{width:980,height:820}})
+  await fallback.addInitScript(()=>{
+    const original=HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext=function(type,...args){
+      return type==='webgl2'?null:original.call(this,type,...args)
+    }
+  })
+  await fallback.route('**/state-2.webp',async route=>{
+    await new Promise(resolve=>setTimeout(resolve,700))
+    await route.continue()
+  })
+  await fallback.goto(url)
+  await fallback.waitForFunction(()=>document.querySelector('figure video')?.currentTime>0,null,{timeout:12000})
+  await fallback.getByRole('button',{name:'Pause'}).click()
+  assert.ok(await fallback.locator('figure video').evaluate(v=>v.paused))
+  await fallback.getByRole('button',{name:'Play',exact:true}).click()
+  await fallback.waitForFunction(()=>!document.querySelector('figure video').paused)
+  await press(fallback)
+  assert.equal(await fallback.locator('figure video').count(),0)
+  assert.ok(await fallback.locator('.stack img').evaluate(img=>!img.currentSrc||img.currentSrc.endsWith('/state-2.webp')))
+  await press(fallback)
+  await press(fallback)
+  await fallback.waitForTimeout(850)
+  await fallback.locator('.scene-3').waitFor()
+  await fallback.goBack()
+  await fallback.locator('.scene-2').waitFor()
+  await fallback.close()
   const doc=await browser.newPage({viewport:{width:320,height:568}})
   for(const route of Object.values(routes)){
     const response=await doc.goto(url+route+'/')
@@ -85,6 +145,10 @@ try {
     await doc.locator('nav [aria-current]').waitFor({timeout:3000})
     assert.equal(await doc.evaluate(()=>document.documentElement.scrollWidth),320,route)
     await doc.addScriptTag({path:require.resolve('axe-core/axe.min.js')})
+    if(route==='media'){
+      assert.equal(await doc.locator('video[controls][preload=none]').count(),5)
+      assert.equal(await doc.locator('track[kind=captions]').count(),5)
+    }
     await audit(doc)
   }
   console.log('Verified documentation pages',Object.keys(routes).length)

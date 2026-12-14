@@ -27,4 +27,8 @@ Use a gate like this inside a protocol with a reviewed dataset. Choose a positiv
 }
 ```
 
-For multiple classes, choose `micro`, `macro` or `weighted` and omit `positive_label`. Set `zero_division` to 0, 1 or `"error"`. The verifier recomputes the score and checks the producer's number. [Review the arithmetic](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.1/docs/verification.md#classification-metrics).
+For multiple classes, choose `micro`, `macro` or `weighted` and omit `positive_label`. Set `zero_division` to 0, 1 or `"error"`. The verifier recomputes the score and checks the producer's number. [Review the arithmetic](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.2/docs/verification.md#classification-metrics).
+
+## Check export structure
+
+Use `trust import promptfoo results.json --strict` or `trust import deepeval results.json --strict`. Strict mode rejects malformed grading fields, conflicting populations and ambiguous metric aliases. Provide boolean outcomes in a supported shape. An import remains unverified. [Choose a metric and a minimum support](Metrics.md).

@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: '3.13'
       # Install your project and test dependencies here.
-      - uses: NicolasYusim/TRUST-AI-Engineering@v0.3.1
+      - uses: NicolasYusim/TRUST-AI-Engineering@v0.3.2
         id: trust
         with:
           sarif: 'true'

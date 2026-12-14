@@ -1,18 +1,16 @@
 // The interactive lens and the offline renderer share the same material functions.
 import source from '../media/studio/optics.metal?raw'
 
-const fragment = source.slice(source.indexOf('float hash'),source.indexOf('kernel void'))
-  .replaceAll('constant float *p','float p[14]')
-  .replaceAll('float3','vec3').replaceAll('float2','vec2')
-  .replaceAll('saturate','sat').replaceAll('atan2','atan')
-  .replace(/\b([ijk])\b(?=\s*[*+\-]\s*(?:\d*\.|t\b|k\b))/g,'float($1)')
-  .replaceAll('.02*t*j','.02*t*float(j)').replaceAll('t+i)','t+float(i))')
-  .replaceAll('*j*24.', '*float(j)*24.')
-  .replaceAll('float(float(i))','float(i)')
-  .replaceAll('side','faceSide')
+const fragment = source.split('// BEGIN CAMERA')[1].split('// END CAMERA')[0]
+const poses=[
+  [.72,.41,3.62,.36,0,0,0],
+  [.61,.36,4.35,.40,-.05,0,1],
+  [.87,.51,3.92,.29,0,0,0],
+  [0,1.54,3.16,.20,-.02,0,0]
+]
 
 export function lens(canvas){
-  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true})
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:"low-power"})
   if(!gl)throw Error('WebGL unavailable')
   const program=gl.createProgram()
   const add=(kind,body)=>{
@@ -28,7 +26,10 @@ export function lens(canvas){
     gl_Position=vec4(p*2.-1.,0.,1.);
   }`)
   add(gl.FRAGMENT_SHADER,`uniform float params[14]; out vec4 pixel;
-    float sat(float x){return clamp(x,0.,1.);}
+    #define float3 vec3
+    #define float2 vec2
+    #define atan2 atan
+    float saturate(float x){return clamp(x,0.,1.);}
     `+fragment+`
     void main(){
       vec2 uv=(gl_FragCoord.xy-vec2(params[0],params[1])*.5)/params[1];
@@ -41,11 +42,16 @@ export function lens(canvas){
   gl.useProgram(program)
   const location=gl.getUniformLocation(program,'params[0]')
   return {
-    draw(angle,stage){
-      gl.uniform1fv(location,[canvas.width,canvas.height,1.3,angle,.53,4.38,.46,
-        +(stage===1),+(stage===3),0,stage===1?-.05:0,.014,1,0])
+    draw(stage,pose,time,offset) {
+      const [yaw,pitch,zoom,gap,x,y]=pose
+      const plot=stage===3
+      gl.viewport(0,0,canvas.width,canvas.height)
+      gl.uniform1fv(location,[canvas.width,canvas.height,time,yaw+offset.x,
+        Math.max(.18,Math.min(1.56,pitch+offset.y)),zoom,gap,
+        +(stage===1),+plot,2,x,y,1,pose[6]-Number(stage===1)])
       gl.drawArrays(gl.TRIANGLES,0,3)
     },
-    dispose(){ gl.deleteProgram(program) }
+    pose:stage=>poses[stage],
+    dispose(){gl.deleteProgram(program)}
   }
 }

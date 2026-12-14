@@ -1,0 +1,47 @@
+{
+  "trailer": {
+    "size": 16019728,
+    "sha256": "5f3ab9ec39d604e147a9265fb972b1bc02a94c59af4fb6841588b63deaf63795",
+    "width": 1920,
+    "height": 1080,
+    "seconds": 25.0,
+    "url": "https://github.com/NicolasYusim/TRUST-AI-Engineering/releases/download/v0.3.2/trust-0.3.2.mp4",
+    "filename": "trust-0.3.2.mp4"
+  },
+  "vertical": {
+    "size": 10419161,
+    "sha256": "c0c1ba432a94f8a510657d4cb9ed84e1d9cc05de17458b15bb13cabee855a5e7",
+    "width": 1080,
+    "height": 1920,
+    "seconds": 18.0,
+    "url": "https://github.com/NicolasYusim/TRUST-AI-Engineering/releases/download/v0.3.2/trust-vertical.mp4",
+    "filename": "trust-vertical.mp4"
+  },
+  "feed": {
+    "size": 10537264,
+    "sha256": "357366fc833d3d1d00710db7211b181423c567b797b488ced6b367adc89f9bc9",
+    "width": 1080,
+    "height": 1350,
+    "seconds": 21.0,
+    "url": "https://github.com/NicolasYusim/TRUST-AI-Engineering/releases/download/v0.3.2/trust-feed.mp4",
+    "filename": "trust-feed.mp4"
+  },
+  "square": {
+    "size": 3029340,
+    "sha256": "0d6c0615188c1214d288303be6c9ef486238fb679801fda127e50ca3394741b3",
+    "width": 1080,
+    "height": 1080,
+    "seconds": 8.0,
+    "url": "https://github.com/NicolasYusim/TRUST-AI-Engineering/releases/download/v0.3.2/trust-square.mp4",
+    "filename": "trust-square.mp4"
+  },
+  "guide": {
+    "size": 21901535,
+    "sha256": "97d0fb3d8074579a93d140d04fa8fc803eb12c09585eaad949104be7eded45f3",
+    "width": 1920,
+    "height": 1080,
+    "seconds": 65.0,
+    "url": "https://github.com/NicolasYusim/TRUST-AI-Engineering/releases/download/v0.3.2/trust-guide.mp4",
+    "filename": "trust-guide.mp4"
+  }
+}

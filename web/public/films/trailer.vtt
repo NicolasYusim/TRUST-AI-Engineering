@@ -1,0 +1,45 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:02.000
+All tests passed.
+Saved   a7a1f1ee6223
+File    a328ba62633c
+
+00:00:02.000 --> 00:00:04.000
+Wrong model.
+The report belongs to the old file.
+
+00:00:04.000 --> 00:00:07.000
+Same four answers.
+4/4 correct    2/2 tests
+Changed inputs: model.json
+
+00:00:07.000 --> 00:00:10.000
+Check the evidence.
+$ trust demo --fifth-case
+Accuracy 4/4   Unit tests 2/2   Evidence FAIL
+Changed inputs: model.json
+
+00:00:10.000 --> 00:00:13.000
+Re-evaluated.
+4/4 correct    2/2 tests
+The report matches the file.
+
+00:00:13.000 --> 00:00:15.000
+What did we miss?
+Four examples. Two boundaries.
+
+00:00:15.000 --> 00:00:19.000
+One more input.
+[−2, −3]    +1 → −1
+Expected positive. Got negative.
+
+00:00:19.000 --> 00:00:21.500
+4/5
+Accuracy 80%  <  100%
+One required test failed.
+
+00:00:21.500 --> 00:00:25.000
+Try it offline.
+uvx --from trust-ai-engineering
+trust demo --fifth-case

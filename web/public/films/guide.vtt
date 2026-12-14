@@ -1,0 +1,72 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+The fifth case
+A local classifier. No API keys.
+
+00:00:04.000 --> 00:00:09.000
+Run the experiment.
+uvx --from trust-ai-engineering
+trust demo --fifth-case
+
+00:00:09.000 --> 00:00:14.000
+The rule.
+Positive when x > y.
+A tie goes to review.
+
+00:00:14.000 --> 00:00:19.000
+The original model.
+$ trust demo --fifth-case
+1. Evaluate the original model
+Accuracy 4/4   Unit tests 2/2   Evidence PASS
+
+00:00:19.000 --> 00:00:24.000
+Edit model.json
+− weights  [1, −1]    bias  0
++ weights  [3, −2]    bias −1
+
+00:00:24.000 --> 00:00:30.000
+The report is stale.
+2. Change the decision boundary
+Accuracy 4/4   Unit tests 2/2   Evidence FAIL
+Changed inputs: model.json
+Saved   a7a1f1ee6223
+File    a328ba62633c
+
+00:00:30.000 --> 00:00:35.000
+Evaluate again.
+3. Re-evaluate the model
+Accuracy 4/4   Unit tests 2/2   Evidence PASS
+
+00:00:35.000 --> 00:00:39.000
+What did we miss?
+The dataset has four examples.
+
+00:00:39.000 --> 00:00:45.000
+Supply a fifth input.
+[−2, −3]    +1 → −1
+Old model    x − y
+New model    3x − 2y − 1
+
+00:00:45.000 --> 00:00:51.000
+Check the result.
+4. Add the fifth case and evaluate
+Accuracy 4/5   Unit tests 1/2   Evidence FAIL
+Expected positive. Got negative.
+
+00:00:51.000 --> 00:00:56.000
+Why CI stops.
+80% accuracy < 100% required.
+The CLI checks cases you supply.
+
+00:00:56.000 --> 00:01:01.000
+CI  /  v0.3.1
+GitHub Actions  #49188655054
+verify (3.10)     success
+verify (3.13)     success
+website           success
+code-scanning     success
+
+00:01:01.000 --> 00:01:05.000
+Inspect each step.
+trust demo --fifth-case --json

@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - uses: NicolasYusim/TRUST-AI-Engineering@v0.3.1
+      - uses: NicolasYusim/TRUST-AI-Engineering@v0.3.2
         with:
           public: 'true'
           timeout: '120'
@@ -31,4 +31,4 @@ Use `require-run` for a particular component, profile and run ID. Select `publis
 
 Generate a pin with `trust inventory`, review it, commit it at `.trust/inventory.json`, then enable `require-inventory`. In a Git checkout the file has to match the committed contents.
 
-The check executes project tests. Keep credentials out of untrusted pull requests. Read the [full Action guide](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.1/docs/github-action.md) before uploading reports.
+The check executes project tests. Keep credentials out of untrusted pull requests. Read the [full Action guide](https://github.com/NicolasYusim/TRUST-AI-Engineering/blob/v0.3.2/docs/github-action.md) before uploading reports.

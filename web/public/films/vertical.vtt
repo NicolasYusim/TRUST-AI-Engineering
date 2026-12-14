@@ -1,0 +1,27 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:02.000
+2/2 tests passed.
+But the model changed.
+
+00:00:02.000 --> 00:00:05.000
+Stale report.
+Saved   a7a1f1ee6223
+File    a328ba62633c
+
+00:00:05.000 --> 00:00:07.500
+Run it again.
+4/4 correct    2/2 tests
+
+00:00:07.500 --> 00:00:11.000
+Add a fifth case.
+[−2, −3]    +1 → −1
+
+00:00:11.000 --> 00:00:14.000
+4/5 correct.
+The model missed the new case.
+
+00:00:14.000 --> 00:00:18.000
+Try it offline.
+uvx --from trust-ai-engineering
+trust demo --fifth-case
