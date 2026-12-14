@@ -14,9 +14,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Require a release tag
-        run: '[[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
-        shell: bash
       - name: Require successful main push CI for this exact commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -29,6 +26,20 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Require a release tag or the site cleanup directly after 0.3.3
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            # Only the direct child of the reviewed 0.3.3 release may update Pages without a tag.
+            [[ "$(git show -s --format=%P HEAD)" == 045126116b8186cfbf2cbb0438f51095134bce03 ]]
+            git diff --quiet HEAD^ HEAD -- . \
+              ':(exclude)web' ':(exclude)media/studio' \
+              ':(exclude).github/check_media.py' ':(exclude).github/workflows/pages.yml'
+          else
+            [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 24

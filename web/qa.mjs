@@ -8,6 +8,9 @@ const require = createRequire(import.meta.url)
 const server = await preview({preview:{host:'127.0.0.1',port:4173,strictPort:true}})
 const url = 'http://127.0.0.1:4173/'
 const browser = process.env.WEBKIT ? await webkit.launch({executablePath:process.env.WEBKIT_PATH}) : await chromium.launch({args:['--enable-unsafe-swiftshader']})
+for(const file of readdirSync('dist',{recursive:true})){
+  assert.doesNotMatch(file,/(?:^|[\\/])(?:catalog\.json|wordmark[^/]*\.svg|SHA256SUMS|[^/]*\.zip)$/i)
+}
 const scripts=readdirSync('dist/assets').filter(f=>f.endsWith('.js'))
 assert(scripts.reduce((n,f)=>n+statSync('dist/assets/'+f).size,0)<450000)
 assert(statSync('dist/state-1.webp').size<500000)
@@ -165,7 +168,7 @@ try {
       assert.equal(await doc.locator('meta['+attr+']').getAttribute('content'),description)
     }
     if(route==='media'){
-      assert.equal(await doc.locator('a[download],a[href$=".zip"]').count(),0)
+      assert.equal(await doc.locator('a[download],a[href$=".zip"],a[href*="/releases/download/"]').count(),0)
       assert.equal(await doc.locator('#workflow video').count(),1)
       assert.equal(await doc.locator('video[controls][preload=none]').count(),6)
       assert.equal(await doc.locator('track[kind=captions]').count(),6)

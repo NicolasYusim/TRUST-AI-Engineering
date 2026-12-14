@@ -1,4 +1,4 @@
-"""Prepare the public release directory from reviewed masters. Run from the checkout."""
+"""Prepare local full-resolution exports from reviewed masters. Run from the checkout."""
 import hashlib
 import json
 import os
@@ -9,7 +9,8 @@ import sys
 source, dest = map(Path, sys.argv[1:])
 public = Path("web/public")
 version = "0.3.3"
-url = f"https://github.com/NicolasYusim/TRUST-AI-Engineering/releases/download/v{version}/"
+if dest.resolve().is_relative_to(public.resolve()):
+    raise ValueError("Keep full-resolution exports outside the public site")
 dest.mkdir(exist_ok=True)
 files = {}
 
@@ -44,9 +45,9 @@ for key, duration in zip(("trailer", "workflow", "vertical", "feed", "square", "
     row = metadata(file)
     assert abs(row["seconds"] - duration) < .1
     assert abs(metadata(public / "films" / (key + ".mp4"))["seconds"] - duration) < .12
-    files[key] = dict(row, url=url + name, filename=name)
+    files[key] = dict(row, filename=name)
 
-(public / "films/catalog.json").write_text(json.dumps(files, indent=2) + "\n")
+Path("web/films.json").write_text(json.dumps(files, indent=2) + "\n")
 with (dest / "SHA256SUMS").open("w") as output:
     for row in sorted(files.values(), key=lambda item: item["filename"]):
         print(row["sha256"], row["filename"], sep="  ", file=output)

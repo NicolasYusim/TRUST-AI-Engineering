@@ -53,7 +53,7 @@ export function documents() {
         </head><body class="docs">
         <header><a class="brand" href="${base}"><img src="${base}mark.svg" width="38" height="38" alt="">T.R.U.S.T.</a></header>
         <div class="reader"><nav aria-label="Documentation">${Object.entries(routes).map(([key,path])=>
-        '<a '+(slug===key?'aria-current="page" ':'')+'href="'+base+path+'/">'+key+'</a>').join('')}</nav>
+        '<a '+(slug===key?'aria-current="page" ':'')+'href="'+base+path+'/">'+(key==='Media'?'Films':key)+'</a>').join('')}</nav>
         <main>${content}</main></div>
         <footer><a href="${base}#fifth">Replay the experiment →</a></footer></body></html>`
       this.emitFile({type:'asset',fileName:route+'/index.html',source:html})
@@ -62,7 +62,7 @@ export function documents() {
 }
 
 function screening(base,body){
-  const catalog=JSON.parse(readFileSync('public/films/catalog.json'))
+  const catalog=JSON.parse(readFileSync('films.json'))
   const formats={trailer:'Trailer',workflow:'Terminal workflow',vertical:'Vertical',feed:'Feed',square:'Square',guide:'Walkthrough'}
   const cards=Object.entries(catalog).map(([id,file])=>{
     const path=base+'films/'+id

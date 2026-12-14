@@ -15,4 +15,6 @@ See [film production](../media/studio/README.md). The test suite compares the re
 
 To sync a separate Wiki checkout, run `python3 .github/wiki.py PATH` from the repository root. Review the Markdown diff, then use `python3 .github/wiki.py PATH --check` before committing the Wiki. Generated pages share the filenames of their Markdown sources.
 
-The [Pages workflow](../.github/workflows/pages.yml) publishes a release tag only after main CI passes on the same commit. The Python package build is independent of Node.
+The [Pages workflow](../.github/workflows/pages.yml) requires successful main CI for the exact commit. Dispatch it on a release tag. A one-time exception allows the site cleanup immediately after 0.3.3 from main. The workflow checks the exact parent commit and limits the diff to the site, media tooling and Pages checks. The package workflow still requires a release tag.
+
+The build reads `films.json` from this directory. Keep the catalog, original artwork and master exports outside `public/`. The public player uses only the web encodings, posters and captions.

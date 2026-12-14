@@ -268,7 +268,7 @@ function Experience() {
     <a className="skip" href="#experiments">Skip the replay</a>
     <header className="mast flex justify-between items-center"><a href="#fifth"><Brand/></a>
       <nav className="flex items-center"><a href="#experiments">Experiments</a><a href="./docs/">Docs</a>
-        <a href="./media/">Media</a><a href={repo}>GitHub ↗</a></nav>
+        <a href="./media/">Films</a><a href={repo}>GitHub ↗</a></nav>
     </header>
     <main>
       <Story/>

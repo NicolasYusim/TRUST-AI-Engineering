@@ -1,4 +1,4 @@
-"""Check site previews in CI and optionally verify the entire release directory."""
+"""Check site previews in CI and optionally verify a local master export."""
 import hashlib
 import json
 from pathlib import Path
@@ -6,7 +6,7 @@ import re
 import sys
 
 films = Path("web/public/films")
-catalog = json.loads((films / "catalog.json").read_text())
+catalog = json.loads(Path("web/films.json").read_text())
 assert set(catalog) == {"trailer", "guide", "vertical", "feed", "square", "workflow"}
 
 
@@ -32,9 +32,11 @@ for name, movie in catalog.items():
         assert seconds(start) == end < seconds(stop)
         end = seconds(stop)
     assert end == movie["seconds"]
-    assert movie["url"].endswith("/v0.3.3/" + movie["filename"])
+    assert "url" not in movie
 assert len({digest(p) for p in films.glob("*.jpg")}) == len(catalog)
-assert all("<text" not in p.read_text() for p in Path("web/public").glob("wordmark*.svg"))
+assert not (films / "catalog.json").exists()
+assert not list(Path("web/public").rglob("*.zip"))
+assert not list(Path("web/public").rglob("wordmark*.svg"))
 if len(sys.argv) == 2:
     folder = Path(sys.argv[1])
     for movie in catalog.values():

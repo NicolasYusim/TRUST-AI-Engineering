@@ -5,7 +5,6 @@
     "width": 1920,
     "height": 1080,
     "seconds": 25.0,
-    "url": "https://github.com/NicolasYusim/TRUST-AI-Engineering/releases/download/v0.3.3/trust-0.3.3.mp4",
     "filename": "trust-0.3.3.mp4"
   },
   "workflow": {
@@ -14,7 +13,6 @@
     "width": 1920,
     "height": 1080,
     "seconds": 32.0,
-    "url": "https://github.com/NicolasYusim/TRUST-AI-Engineering/releases/download/v0.3.3/trust-workflow.mp4",
     "filename": "trust-workflow.mp4"
   },
   "vertical": {
@@ -23,7 +21,6 @@
     "width": 1080,
     "height": 1920,
     "seconds": 18.0,
-    "url": "https://github.com/NicolasYusim/TRUST-AI-Engineering/releases/download/v0.3.3/trust-vertical.mp4",
     "filename": "trust-vertical.mp4"
   },
   "feed": {
@@ -32,7 +29,6 @@
     "width": 1080,
     "height": 1350,
     "seconds": 21.0,
-    "url": "https://github.com/NicolasYusim/TRUST-AI-Engineering/releases/download/v0.3.3/trust-feed.mp4",
     "filename": "trust-feed.mp4"
   },
   "square": {
@@ -41,7 +37,6 @@
     "width": 1080,
     "height": 1080,
     "seconds": 8.0,
-    "url": "https://github.com/NicolasYusim/TRUST-AI-Engineering/releases/download/v0.3.3/trust-square.mp4",
     "filename": "trust-square.mp4"
   },
   "guide": {
@@ -50,7 +45,6 @@
     "width": 1920,
     "height": 1080,
     "seconds": 65.0,
-    "url": "https://github.com/NicolasYusim/TRUST-AI-Engineering/releases/download/v0.3.3/trust-guide.mp4",
     "filename": "trust-guide.mp4"
   }
 }
